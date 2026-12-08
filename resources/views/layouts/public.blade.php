@@ -25,7 +25,7 @@
 
     @if(($settings['topbar_visible'] ?? '0') === '1' && filled($settings['topbar_message'] ?? ''))
         <div class="bg-primary text-on-primary border-b border-primary-hover">
-            <div class="max-w-[1280px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+            <div class="max-w-[1560px] mx-auto px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">campaign</span>
                     <span>{{ $settings['topbar_message'] }}</span>
@@ -43,7 +43,7 @@
     @endif
 
     <header class="sticky top-0 z-30 h-[72px] bg-surface-card border-b border-outline shadow-sm">
-        <div class="max-w-[1280px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div class="max-w-[1560px] mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-3">
             <a href="{{ route('home') }}" class="flex items-center gap-3 min-w-0">
                 <img src="{{ asset('storage/clinic/logo.jpeg') }}" alt="شعار مركز البركة الطبي" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover border border-outline bg-surface-card shrink-0">
                 <div class="min-w-0">
@@ -85,12 +85,12 @@
         </div>
     </header>
 
-    <main class="max-w-[1280px] mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-8 sm:gap-12">
+    <main class="max-w-[1560px] mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col gap-8 sm:gap-12">
         @yield('content')
     </main>
 
     <footer class="bg-secondary text-on-secondary border-t border-outline-strong mt-8">
-        <div class="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="max-w-[1560px] mx-auto px-4 sm:px-8 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div class="flex items-center gap-3">
                 <img src="{{ asset('storage/clinic/logo.jpeg') }}" alt="شعار مركز البركة الطبي" class="w-12 h-12 rounded-full object-cover border border-outline bg-surface-card shrink-0">
                 <div>
