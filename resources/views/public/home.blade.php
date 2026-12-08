@@ -10,7 +10,7 @@
         '@type' => 'MedicalClinic',
         'name' => 'مركز البركة الطبي — فرع فيصل',
         'url' => url('/'),
-        'address' => $settings['address'] ?? 'شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة',
+        'address' => filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل',
         'telephone' => $settings['phone_booking'] ?? null,
     ];
 @endphp
@@ -18,12 +18,22 @@
 @endpush
 
 @section('content')
+    {{-- CENTERED HERO BRAND HEADER --}}
+    <div class="text-center flex flex-col items-center gap-2 pt-2">
+        <div class="font-headline text-3xl sm:text-5xl font-extrabold text-primary tracking-tight leading-tight">
+            مركز البركة الطبي
+        </div>
+        <div class="font-latin text-sm sm:text-base font-bold text-on-surface-muted" dir="ltr">
+            Al Baraka Medical Center
+        </div>
+    </div>
+
     {{-- 3. HERO WITH CLINIC PHOTO --}}
     <section id="hero" class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-center">
         <div class="lg:col-span-6 flex flex-col gap-gutter-md">
             <span class="self-start inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container">
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>
-                <span class="font-label text-label-sm">فرع فيصل الرئيسي — بالجامع الكبير، الجيزة</span>
+                <span class="font-label text-label-sm">فرع فيصل الرئيسي — شارع الدكتور لاشين، الجيزة</span>
             </span>
 
             <h1 class="font-headline text-headline-lg text-on-surface leading-snug">
@@ -63,9 +73,9 @@
 
         <div class="lg:col-span-6 relative">
             <div class="rounded-xl overflow-hidden border border-outline shadow-sm bg-surface-card">
-                <img src="{{ asset('storage/clinic/WhatsApp Image 2026-12-07 at 1.36.54 PM.jpeg') }}"
-                    alt="واجهة مركز البركة الطبي الخيري — بالجامع الكبير، فيصل"
-                    class="w-full aspect-[4/3] object-cover object-center">
+                <img src="{{ asset('storage/clinic/baraka.jpeg') }}"
+                    alt="واجهة مركز البركة الطبي — شارع الدكتور لاشين، فيصل"
+                    class="w-full h-auto max-h-[460px] object-contain object-center bg-surface-subtle">
                 <div class="p-4 bg-surface-card border-t border-outline flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-success"></span>
@@ -108,7 +118,7 @@
         <div class="pt-4 border-t border-outline flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2">
                 <h3 class="font-title text-title-md text-on-surface">صور حقيقية من داخل العيادات والاستقبال</h3>
-                <span class="font-label text-label-sm text-on-surface-muted">فرع فيصل — بالجامع الكبير</span>
+                <span class="font-label text-label-sm text-on-surface-muted">فرع فيصل — شارع الدكتور لاشين</span>
             </div>
             @php
                 $gallery = [
@@ -233,9 +243,9 @@
                     <article
                         x-show="(spec === 'all' || spec === '{{ $doctor->specialty_id }}') && (search.trim() === '' || '{{ mb_strtolower($doctor->name) }}'.includes(search.toLowerCase()))"
                         class="bg-surface-card rounded-lg border border-outline overflow-hidden shadow-sm flex flex-col justify-between">
-                        <div class="relative aspect-[4/3] bg-primary-container overflow-hidden flex items-center justify-center">
+                        <div class="relative aspect-[4/3] bg-surface-subtle overflow-hidden flex items-center justify-center">
                             @if($doctor->photo)
-                                <img src="{{ asset('storage/' . $doctor->photo) }}" alt="{{ $doctor->name }}" loading="lazy" class="w-full h-full object-cover object-top">
+                                <img src="{{ asset('storage/' . $doctor->photo) }}" alt="{{ $doctor->name }}" loading="lazy" class="w-full h-full object-contain object-center">
                             @else
                                 <div class="flex flex-col items-center justify-center gap-1 text-on-primary-container">
                                     <span class="text-2xl font-extrabold">{{ $doctor->initials() }}</span>
@@ -379,18 +389,24 @@
                 بمجرد إرسال الطلب، يصدر لك كود حجز فوري ويتواصل معك فريق الاستقبال لتأكيد الموعد.
             </p>
             <div class="p-4 rounded-md bg-surface-subtle border border-outline flex flex-col gap-2 text-body-sm">
-                @if(filled($settings['address'] ?? ''))
-                    <div class="flex items-center gap-2 font-label text-label-md text-on-surface">
-                        <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">location_on</span>
-                        <span>{{ $settings['address'] }}</span>
+                <div class="flex items-center gap-2 font-label text-label-md text-on-surface">
+                    <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">location_on</span>
+                    <span>{{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل' }}</span>
+                </div>
+                <div class="flex items-start gap-2 text-on-surface-subtle">
+                    <span class="material-symbols-outlined text-[18px] text-primary mt-0.5" aria-hidden="true">call</span>
+                    <div class="flex flex-col gap-1 font-latin tabular-nums text-right">
+                        <div class="flex flex-wrap items-center gap-1.5" dir="ltr">
+                            <a href="tel:01038949414" class="hover:text-primary transition-colors">01038949414</a>
+                            <span class="text-on-surface-muted">-</span>
+                            <a href="tel:01038949415" class="hover:text-primary transition-colors">01038949415</a>
+                        </div>
+                        <div dir="ltr">
+                            <a href="tel:0233835778" class="hover:text-primary transition-colors">0233835778</a>
+                            <span class="font-body text-label-sm text-on-surface-muted" dir="rtl">(أرضي)</span>
+                        </div>
                     </div>
-                @endif
-                @if(filled($settings['phone_booking'] ?? ''))
-                    <div class="flex items-center gap-2 text-on-surface-subtle font-latin tabular-nums" dir="ltr">
-                        <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">call</span>
-                        <span>{{ $settings['phone_booking'] }}</span>
-                    </div>
-                @endif
+                </div>
             </div>
         </div>
 
@@ -404,9 +420,9 @@
         <div class="lg:col-span-5 flex flex-col justify-between gap-4">
             <div class="flex flex-col gap-2">
                 <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">موقع الفرع ومواعيد العمل</span>
-                <h2 class="font-headline text-headline-md text-on-surface">زورونا في مركز البركة الطبي بالجامع الكبير</h2>
+                <h2 class="font-headline text-headline-md text-on-surface">زورونا في مركز البركة — شارع الدكتور لاشين</h2>
                 <p class="font-body text-body-sm text-on-surface-subtle">
-                    {{ filled($settings['address'] ?? '') ? $settings['address'] : 'شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة.' }}
+                    {{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل، الجيزة.' }}
                 </p>
             </div>
             <div class="flex flex-col gap-2.5 text-body-sm">
@@ -418,8 +434,16 @@
                 </div>
                 <div class="p-3 rounded-md bg-surface-subtle border border-outline flex flex-wrap items-start justify-between gap-2">
                     <span class="font-label text-label-md text-on-surface">أرقام الحجز والطوارئ</span>
-                    <div class="font-latin text-latin-md text-on-surface tabular-nums" dir="ltr">
-                        {{ filled($settings['phone_booking'] ?? '') ? $settings['phone_booking'] : '—' }}
+                    <div class="flex flex-col gap-1 items-end font-latin text-latin-md text-on-surface tabular-nums">
+                        <div class="flex flex-wrap items-center justify-end gap-1.5" dir="ltr">
+                            <a href="tel:01038949414" class="hover:text-primary transition-colors">01038949414</a>
+                            <span class="text-on-surface-muted">-</span>
+                            <a href="tel:01038949415" class="hover:text-primary transition-colors">01038949415</a>
+                        </div>
+                        <div dir="ltr">
+                            <a href="tel:0233835778" class="hover:text-primary transition-colors">0233835778</a>
+                            <span class="font-body text-label-sm text-on-surface-muted" dir="rtl">(أرضي)</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -435,7 +459,7 @@
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-[24px] text-primary" aria-hidden="true">map</span>
                     <div>
-                        <div class="font-title text-title-md text-on-surface">مركز البركة الطبي بالجامع الكبير — فيصل</div>
+                        <div class="font-title text-title-md text-on-surface">مركز البركة — شارع الدكتور لاشين، فيصل</div>
                         <div class="font-latin text-latin-sm text-on-surface-muted" dir="ltr">29.9973° N, 31.1489° E • Giza, Egypt</div>
                     </div>
                 </div>
@@ -444,8 +468,8 @@
                     <a href="{{ $mapUrl }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover whitespace-nowrap">فتح في Google Maps</a>
                 </div>
             </div>
-            <a href="{{ $mapUrl }}" target="_blank" rel="noopener noreferrer" aria-label="فتح موقع مركز البركة الطبي بالجامع الكبير على خرائط جوجل" class="block flex-1 rounded-md overflow-hidden border border-outline bg-surface-card min-h-[240px] relative group">
-                <svg viewBox="0 0 640 260" class="w-full h-full min-h-[240px] block" role="img" aria-label="خريطة شارع الملك فيصل — بالجامع الكبير">
+            <a href="{{ $mapUrl }}" target="_blank" rel="noopener noreferrer" aria-label="فتح موقع مركز البركة — شارع الدكتور لاشين على خرائط جوجل" class="block flex-1 rounded-md overflow-hidden border border-outline bg-surface-card min-h-[240px] relative group">
+                <svg viewBox="0 0 640 260" class="w-full h-full min-h-[240px] block" role="img" aria-label="خريطة شارع الملك فيصل — شارع الدكتور لاشين">
                     <rect width="640" height="260" fill="#F1F5F9"></rect>
                     <rect x="24" y="20" width="170" height="78" rx="8" fill="#E2E8F0"></rect>
                     <rect x="218" y="20" width="190" height="78" rx="8" fill="#E2E8F0"></rect>
@@ -460,15 +484,15 @@
                     <text x="115" y="135" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" font-family="Cairo">شارع الملك فيصل الرئيسي</text>
                     <text x="520" y="135" text-anchor="middle" fill="#475569" font-size="12" font-weight="600" font-family="Cairo">اتجاه الجيزة / الهرم</text>
                     <rect x="456" y="42" width="136" height="36" rx="6" fill="#CCFBF1" stroke="#0E7C7B" stroke-width="1.5"></rect>
-                    <text x="524" y="64" text-anchor="middle" fill="#0B2545" font-size="12" font-weight="700" font-family="Cairo">الجامع الكبير</text>
+                    <text x="524" y="64" text-anchor="middle" fill="#0B2545" font-size="12" font-weight="700" font-family="Cairo">شارع الدكتور لاشين</text>
                     <circle cx="313" cy="96" r="24" fill="#0E7C7B" opacity="0.16"></circle>
                     <path d="M313 44 C298 44 287 55 287 70 C287 89 313 114 313 114 C313 114 339 89 339 70 C339 55 328 44 313 44 Z" fill="#0E7C7B"></path>
                     <circle cx="313" cy="69" r="9" fill="#FFFFFF"></circle>
-                    <rect x="220" y="176" width="186" height="38" rx="8" fill="#0B2545"></rect>
-                    <text x="313" y="199" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700" font-family="Cairo">مركز البركة الطبي بالجامع الكبير</text>
+                    <rect x="210" y="176" width="206" height="38" rx="8" fill="#0B2545"></rect>
+                    <text x="313" y="199" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700" font-family="Cairo">مركز البركة — شارع الدكتور لاشين</text>
                 </svg>
             </a>
-            <div class="text-label-sm text-on-surface-muted font-body">شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة • موقف سيارات متاح أمام المركز.</div>
+            <div class="text-label-sm text-on-surface-muted font-body">مركز البركة — شارع الدكتور لاشين، فيصل، الجيزة • موقف سيارات متاح أمام المركز.</div>
         </div>
     </section>
 @endsection

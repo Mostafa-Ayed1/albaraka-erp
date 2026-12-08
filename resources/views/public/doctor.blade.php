@@ -21,9 +21,9 @@
         <a href="{{ route('home') }}#doctors" class="self-start text-xs font-bold text-primary hover:underline">← العودة لقائمة الأطباء</a>
 
         <div class="bg-surface-card rounded-xl border border-outline p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-            <div class="md:col-span-4 aspect-[4/3] rounded-lg overflow-hidden bg-primary-container flex items-center justify-center">
+            <div class="md:col-span-4 aspect-[4/3] rounded-lg overflow-hidden bg-surface-subtle flex items-center justify-center">
                 @if($doctor->photo)
-                    <img src="{{ asset('storage/' . $doctor->photo) }}" alt="{{ $doctor->name }}" class="w-full h-full object-cover object-top">
+                    <img src="{{ asset('storage/' . $doctor->photo) }}" alt="{{ $doctor->name }}" class="w-full h-full object-contain object-center">
                 @else
                     <span class="text-4xl font-extrabold text-on-primary-container">{{ $doctor->initials() }}</span>
                 @endif

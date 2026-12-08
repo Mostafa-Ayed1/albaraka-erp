@@ -21,9 +21,9 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             @foreach($doctors as $doctor)
                 <article class="bg-surface-card rounded-lg border border-outline overflow-hidden shadow-sm flex flex-col">
-                    <div class="aspect-[4/3] bg-primary-container flex items-center justify-center overflow-hidden">
+                    <div class="aspect-[4/3] bg-surface-subtle flex items-center justify-center overflow-hidden">
                         @if($doctor->photo)
-                            <img src="{{ asset('storage/' . $doctor->photo) }}" alt="{{ $doctor->name }}" class="w-full h-full object-cover object-top">
+                            <img src="{{ asset('storage/' . $doctor->photo) }}" alt="{{ $doctor->name }}" class="w-full h-full object-contain object-center">
                         @else
                             <span class="text-2xl font-extrabold text-on-primary-container">{{ $doctor->initials() }}</span>
                         @endif

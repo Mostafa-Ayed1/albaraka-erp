@@ -94,15 +94,19 @@
             <div class="flex items-center gap-3">
                 <img src="{{ asset('storage/clinic/logo.jpeg') }}" alt="شعار مركز البركة الطبي" class="w-12 h-12 rounded-full object-cover border border-outline bg-surface-card shrink-0">
                 <div>
-                    <div class="font-title text-lg font-bold text-on-secondary">مركز البركة الطبي — فرع فيصل</div>
-                    @if(filled($settings['address'] ?? ''))
-                        <p class="text-sm text-on-secondary-deep">{{ $settings['address'] }}</p>
-                    @endif
-                    @if(filled($settings['phone_booking'] ?? ''))
-                        <div class="mt-1 font-latin text-xs text-on-secondary-deep tabular-nums" dir="ltr">
-                            {{ $settings['phone_booking'] }}
+                    <div class="font-title text-lg font-bold text-on-secondary">مركز البركة — شارع الدكتور لاشين</div>
+                    <p class="text-sm text-on-secondary-deep">{{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل، الجيزة' }}</p>
+                    <div class="flex flex-col gap-0.5 mt-1 font-latin text-latin-sm text-on-secondary-deep tabular-nums">
+                        <div class="flex flex-wrap items-center gap-1.5" dir="ltr">
+                            <a href="tel:01038949414" class="hover:text-on-secondary transition-colors">01038949414</a>
+                            <span class="opacity-70">-</span>
+                            <a href="tel:01038949415" class="hover:text-on-secondary transition-colors">01038949415</a>
                         </div>
-                    @endif
+                        <div dir="ltr">
+                            <a href="tel:0233835778" class="hover:text-on-secondary transition-colors">0233835778</a>
+                            <span class="font-body text-label-sm opacity-80" dir="rtl">(أرضي)</span>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
