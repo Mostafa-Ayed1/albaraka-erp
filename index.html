@@ -1,0 +1,1049 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="scroll-smooth"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>الموقع العام للمركز (واجهة المريض) | مركز البركة الطبي</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0E7C7B',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#0A5E5D',
+        'secondary': '#0B2545',
+        'on-secondary': '#FFFFFF',
+        'secondary-deep': '#07172C',
+        'on-secondary-deep': '#E2E8F0',
+        'tertiary': '#14B8A6',
+        'on-tertiary': '#07172C',
+        'surface': 'rgb(var(--c-surface) / <alpha-value>)',
+        'on-surface': 'rgb(var(--c-on-surface) / <alpha-value>)',
+        'surface-card': 'rgb(var(--c-surface-card) / <alpha-value>)',
+        'on-surface-card': 'rgb(var(--c-on-surface-card) / <alpha-value>)',
+        'surface-subtle': 'rgb(var(--c-surface-subtle) / <alpha-value>)',
+        'on-surface-subtle': 'rgb(var(--c-on-surface-subtle) / <alpha-value>)',
+        'on-surface-muted': 'rgb(var(--c-on-surface-muted) / <alpha-value>)',
+        'outline': 'rgb(var(--c-outline) / <alpha-value>)',
+        'outline-strong': 'rgb(var(--c-outline-strong) / <alpha-value>)',
+        'primary-container': 'rgb(var(--c-primary-container) / <alpha-value>)',
+        'on-primary-container': 'rgb(var(--c-on-primary-container) / <alpha-value>)',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': 'rgb(var(--c-success-container) / <alpha-value>)',
+        'on-success-container': 'rgb(var(--c-on-success-container) / <alpha-value>)',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': 'rgb(var(--c-warning-container) / <alpha-value>)',
+        'on-warning-container': 'rgb(var(--c-on-warning-container) / <alpha-value>)',
+        'error': '#E11D48',
+        'on-error': '#FFFFFF',
+        'error-container': 'rgb(var(--c-error-container) / <alpha-value>)',
+        'on-error-container': 'rgb(var(--c-on-error-container) / <alpha-value>)',
+        'info': '#0284C7',
+        'on-info': '#131313',
+        'info-container': 'rgb(var(--c-info-container) / <alpha-value>)',
+        'on-info-container': 'rgb(var(--c-on-info-container) / <alpha-value>)',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '20px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Cairo"', 'sans-serif'],
+        'title': ['"Cairo"', 'sans-serif'],
+        'body': ['"Cairo"', 'sans-serif'],
+        'label': ['"Cairo"', 'sans-serif'],
+        'latin': ['"Plus Jakarta Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '0px', fontWeight: '800' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '800' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '700' }],
+        'latin-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '800' }],
+        'latin-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '700' }],
+        'latin-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --c-surface: 241 245 249;
+      --c-on-surface: 11 37 69;
+      --c-surface-card: 255 255 255;
+      --c-on-surface-card: 11 37 69;
+      --c-surface-subtle: 244 247 250;
+      --c-on-surface-subtle: 51 65 85;
+      --c-on-surface-muted: 91 107 130;
+      --c-outline: 226 232 240;
+      --c-outline-strong: 203 213 225;
+      --c-primary-container: 230 244 243;
+      --c-on-primary-container: 10 94 93;
+      --c-success-container: 236 253 245;
+      --c-on-success-container: 6 95 70;
+      --c-warning-container: 255 251 235;
+      --c-on-warning-container: 146 64 14;
+      --c-error-container: 255 241 242;
+      --c-on-error-container: 159 18 57;
+      --c-info-container: 240 249 255;
+      --c-on-info-container: 7 89 133;
+    }
+    html.dark {
+      color-scheme: dark;
+      --c-surface: 11 18 32;
+      --c-on-surface: 241 245 249;
+      --c-surface-card: 17 28 48;
+      --c-on-surface-card: 241 245 249;
+      --c-surface-subtle: 24 38 64;
+      --c-on-surface-subtle: 203 213 225;
+      --c-on-surface-muted: 148 163 184;
+      --c-outline: 30 48 80;
+      --c-outline-strong: 51 65 85;
+      --c-primary-container: 19 78 74;
+      --c-on-primary-container: 153 246 228;
+      --c-success-container: 6 78 59;
+      --c-on-success-container: 167 243 208;
+      --c-warning-container: 69 26 3;
+      --c-on-warning-container: 253 230 138;
+      --c-error-container: 76 5 25;
+      --c-on-error-container: 254 205 211;
+      --c-info-container: 12 74 110;
+      --c-on-info-container: 186 230 253;
+    }
+    html.dark .text-primary { color: #2DD4BF; }
+    html.dark #contact svg rect[fill="#F1F5F9"] { fill: #0F172A; }
+    html.dark #contact svg rect[fill="#E2E8F0"] { fill: #1E293B; }
+    html.dark #contact svg rect[fill="#FFFFFF"] { fill: #334155; }
+    html.dark #contact svg line[stroke="#CBD5E1"] { stroke: #64748B; }
+    html.dark #contact svg text[fill="#475569"] { fill: #E2E8F0; }
+    html.dark #contact svg rect[fill="#CCFBF1"] { fill: #134E4A; stroke: #2DD4BF; }
+    html.dark #contact svg text[fill="#0B2545"] { fill: #99F6E4; }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('albaraka_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
+
+  <!-- 1. TOP ANNOUNCEMENT BAR -->
+  <div class="bg-primary text-on-primary border-b border-primary-hover">
+    <div class="max-w-[1280px] mx-auto px-4 sm:px-gutter-xl py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">campaign</span>
+        <span id="top-announcement-text" data-design-text-token="label-sm" class="font-label text-label-sm">خدمة السحب المنزلي متاحة يومياً في فيصل والهرم • خصم 20% على باقات الفحص الشامل</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3 tabular-nums">
+        <span data-design-text-token="latin-sm" class="font-latin text-latin-sm" dir="ltr">01038949414 • 01038949415 • 0233835778</span>
+        <span class="opacity-60 hidden sm:inline">•</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">يومياً 9 ص – 11 م</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. STICKY PUBLIC NAVBAR -->
+  <header class="sticky top-0 z-30 h-[72px] bg-surface-card border-b border-outline shadow-sm">
+    <div class="max-w-[1280px] mx-auto h-full px-4 sm:px-gutter-xl flex items-center justify-between gap-2 sm:gap-gutter-md">
+      <!-- Brand -->
+      <a href="#hero" class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <img src="images/logo.jpeg" alt="شعار مركز البركة الطبي" class="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover border border-outline bg-surface-card shrink-0">
+        <div class="min-w-0">
+          <div data-design-text-token="title-md" class="font-title text-title-md text-on-surface leading-tight truncate">مركز البركة الطبي</div>
+          <div data-design-text-token="latin-sm" class="font-latin text-latin-sm text-primary truncate" dir="ltr">Al Baraka Medical Center</div>
+        </div>
+      </a>
+
+      <!-- Main Website Navigation -->
+      <nav aria-label="تصفح الموقع" class="hidden lg:flex items-center gap-1">
+        <a href="#hero" class="px-3 py-2 rounded-md bg-primary-container text-on-primary-container font-label text-label-md">الرئيسية</a>
+        <a href="#about" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle hover:text-on-surface font-label text-label-md transition-colors">عن المركز</a>
+        <a href="#specialties" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle hover:text-on-surface font-label text-label-md transition-colors">التخصصات</a>
+        <a href="#doctors" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle hover:text-on-surface font-label text-label-md transition-colors">الأطباء</a>
+        <a href="#labs" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle hover:text-on-surface font-label text-label-md transition-colors">التحاليل والباقات</a>
+        <a href="#contact" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle hover:text-on-surface font-label text-label-md transition-colors">تواصل معنا</a>
+      </nav>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="theme-toggle-btn" onclick="toggleDarkMode()" class="p-2 rounded-md bg-surface-subtle border border-outline text-on-surface hover:border-primary transition-colors" aria-label="تبديل الوضع الليلي" title="تبديل الوضع الليلي">
+          <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+        </button>
+        <a href="#booking" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md shadow-sm transition-colors">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_add_on</span>
+          <span>احجز الآن</span>
+        </a>
+        <button type="button" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.toggle(&#39;hidden&#39;)" class="lg:hidden p-2 rounded-md bg-surface-subtle border border-outline text-on-surface" aria-label="فتح القائمة">
+          <span class="material-symbols-outlined text-[20px]">menu</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <div id="pub-mobile-menu" class="hidden lg:hidden bg-surface-card border-b border-outline px-4 py-3 flex flex-col gap-1.5 shadow-md">
+      <a href="#hero" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.add(&#39;hidden&#39;)" class="px-3 py-2 rounded-md bg-primary-container text-on-primary-container font-label text-label-md">الرئيسية</a>
+      <a href="#about" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.add(&#39;hidden&#39;)" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle font-label text-label-md">عن المركز</a>
+      <a href="#specialties" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.add(&#39;hidden&#39;)" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle font-label text-label-md">التخصصات</a>
+      <a href="#doctors" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.add(&#39;hidden&#39;)" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle font-label text-label-md">الأطباء</a>
+      <a href="#labs" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.add(&#39;hidden&#39;)" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle font-label text-label-md">التحاليل والباقات</a>
+      <a href="#contact" onclick="document.getElementById(&#39;pub-mobile-menu&#39;).classList.add(&#39;hidden&#39;)" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle font-label text-label-md">تواصل معنا</a>
+    </div>
+  </header>
+
+  <main class="max-w-[1280px] mx-auto px-4 sm:px-gutter-xl py-6 sm:py-gutter-xl flex flex-col gap-8 sm:gap-12">
+
+    <!-- 3. HERO WITH CLINIC PHOTO & QUICK BOOKING -->
+    <section id="hero" class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-center">
+      <div class="lg:col-span-6 flex flex-col gap-gutter-md">
+        <span data-component-id="badge-status-primary" data-component-type="badge" data-component-variant="status" class="self-start inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">فرع فيصل الرئيسي — بالجامع الكبير، الجيزة</span>
+        </span>
+
+        <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface leading-snug">
+          رعاية طبية متكاملة لك ولعائلتك بأحدث الأجهزة والاستشاريين
+        </h1>
+
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-subtle max-w-2xl">
+          احجز موعدك أونلاين في جميع التخصصات الطبية أو اطلب باقات المعمل والسحب المنزلي، مع خدمة طوارئ متاحة على مدار 24 ساعة.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a href="#booking" class="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-lg shadow-sm transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">event_available</span>
+            <span>احجز كشفك الآن</span>
+          </a>
+          <a href="#about" class="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-surface-card hover:bg-surface-subtle text-on-surface border border-outline-strong font-label text-label-lg transition-colors">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">photo_library</span>
+            <span>جولة داخل المركز</span>
+          </a>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 sm:gap-4 pt-4 border-t border-outline tabular-nums">
+          <div>
+            <div data-design-text-token="headline-md" class="font-headline text-headline-md text-primary"><span dir="ltr">+50</span></div>
+            <div data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">طبيب</div>
+          </div>
+          <div>
+            <div data-design-text-token="headline-md" class="font-headline text-headline-md text-primary"><span dir="ltr">+20</span></div>
+            <div data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">تخصص</div>
+          </div>
+          <div>
+            <div data-design-text-token="headline-md" class="font-headline text-headline-md text-primary"><span dir="ltr">24/7</span></div>
+            <div data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">طوارئ ورعاية مستمرة</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero Photo Card -->
+      <div class="lg:col-span-6 relative">
+        <div class="rounded-xl overflow-hidden border border-outline shadow-sm bg-surface-card">
+          <img src="images/WhatsApp Image 2026-12-07 at 1.36.54 PM.jpeg" alt="واجهة مركز البركة الطبي الخيري — بالجامع الكبير، فيصل" class="w-full aspect-[4/3] object-cover object-center">
+          <div class="p-4 bg-surface-card border-t border-outline flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-success"></span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">العيادات مفتوحة الآن • طوارئ 24 ساعة</span>
+            </div>
+            <a href="#booking" class="font-label text-label-md text-primary hover:underline">احجز دورك فوراً ←</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. ABOUT SECTION WITH REAL CLINIC PHOTOS -->
+    <section id="about" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
+      <div class="flex flex-col gap-gutter-md">
+        <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">عن مركز البركة الطبي</span>
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">خبرة طبية متكاملة في قلب شارع فيصل</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-subtle">
+          يجمع المركز بين نخبة الاستشاريين ومعمل تحاليل متكامل ونظام حجز إلكتروني يضمن لك أقل وقت انتظار ودقة متابعة تاريخك المرضي.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">schedule</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">مواعيد دقيقة بدون انتظار طويل</span>
+          </div>
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">home_health</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">سحب منزلي يومي في فيصل والهرم</span>
+          </div>
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">folder_shared</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">ملف طبي موحد وروشتة إلكترونية</span>
+          </div>
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">emergency</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">قسم طوارئ ورعاية 24 ساعة يومياً</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real Clinic Gallery (9 Photos) -->
+      <div class="pt-4 border-t border-outline flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">صور حقيقية من داخل العيادات والاستقبال</h3>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">فرع فيصل — بالجامع الكبير</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.02 PM (1).jpeg" alt="مكتب الاستقبال الرئيسي في مركز البركة الطبي" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">مكتب الاستقبال الرئيسي</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.02 PM (2).jpeg" alt="صالة الاستقبال وممرات العيادات" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">صالة الاستقبال والعيادات</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.56.55 PM.jpeg" alt="صالة انتظار المرضى والعائلات" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">صالة انتظار المرضى</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.01 PM (3).jpeg" alt="غرفة الكشف الطبي والطوارئ المجهزة" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">غرف الكشف والطوارئ المجهزة</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.01 PM (1).jpeg" alt="عيادة العلاج الطبيعي والتأهيل" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">عيادة العلاج الطبيعي والتأهيل</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.01 PM.jpeg" alt="عيادة الباطنة والتخصصات" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">عيادة الباطنة والتخصصات</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.33.49 PM.jpeg" alt="واجهة مركز البركة الطبي والمدخل الرئيسي" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">واجهة المركز والمدخل الرئيسي</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.02 PM (3).jpeg" alt="ممرات العيادات وأماكن الانتظار" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">ممرات العيادات وأماكن الانتظار</figcaption>
+          </figure>
+          <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
+            <img src="images/WhatsApp Image 2026-12-07 at 1.20.01 PM (2).jpeg" alt="تجهيزات غرف الكشف الطبي" class="w-full aspect-[4/3] object-cover object-center">
+            <figcaption class="px-3 py-2 font-label text-label-sm text-on-surface">تجهيزات غرف الكشف الطبي</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. MAIN SERVICES & 15 SPECIALTIES SECTION -->
+    <section id="specialties" class="flex flex-col gap-gutter-lg">
+      <!-- Main Services -->
+      <div class="flex flex-col gap-gutter-sm">
+        <div>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">الخدمات الرئيسية</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">خدمات طبية وتشخيصية متكاملة على مدار اليوم</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+          <div class="bg-surface-card rounded-lg border border-outline p-gutter-md shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-12 h-12 rounded-md bg-error-container text-on-error-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[24px]" aria-hidden="true">emergency</span>
+              </div>
+              <div>
+                <h3 class="font-title text-title-md text-on-surface">طوارئ 24 ساعة</h3>
+                <p class="font-body text-body-sm text-on-surface-subtle mt-0.5">استقبال الحالات الحرجة والإسعافات الأولية ورعاية الطوارئ على مدار الساعة.</p>
+              </div>
+            </div>
+            <a href="#contact" class="px-3 py-1.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-label text-label-sm hover:border-primary shrink-0 self-end sm:self-center">اتصل الآن</a>
+          </div>
+          <div class="bg-surface-card rounded-lg border border-outline p-gutter-md shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div class="w-12 h-12 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[24px]" aria-hidden="true">biotech</span>
+              </div>
+              <div>
+                <h3 class="font-title text-title-md text-on-surface">معمل تحاليل طبية</h3>
+                <p class="font-body text-body-sm text-on-surface-subtle mt-0.5">تحاليل طبية دقيقة وباقات فحص شاملة مع خدمة السحب المنزلي اليومي.</p>
+              </div>
+            </div>
+            <a href="#labs" class="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover shrink-0 self-end sm:self-center">الباقات</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 15 Clinic Specialties -->
+      <div class="flex flex-col gap-gutter-md">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">العيادات والتخصصات (15 قسماً)</h2>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">اضغط على أي تخصص لتصفية الأطباء وحجز موعد</p>
+          </div>
+          <button type="button" onclick="filterDoctors(&#39;all&#39;)" class="font-label text-label-md text-primary hover:underline">عرض كل الأطباء</button>
+        </div>
+
+        <div id="specialties-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md"></div>
+      </div>
+    </section>
+
+    <!-- 6. DOCTORS SECTION (6 Doctors with Real Photos & Bio Modal) -->
+    <section id="doctors" class="flex flex-col gap-gutter-md">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="shrink-0">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">نخبة الأطباء والاستشاريين</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">مواعيد واضحة وأسعار كشف محددة مسبقاً</p>
+        </div>
+        <div id="doc-filter-pills" class="flex flex-nowrap sm:flex-wrap overflow-x-auto pb-1 sm:pb-0 gap-1.5 max-w-full"></div>
+      </div>
+
+      <div id="doctors-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md"></div>
+    </section>
+
+    <!-- 7. LAB PACKAGES & TESTS SECTION -->
+    <section id="labs" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">التحاليل والباقات الطبية</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">باقات فحص شاملة بخصم 20% مع إمكانية السحب المنزلي</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="filterLabs(&#39;all&#39;)" data-lab-tab="all" class="lab-tab px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm">الكل</button>
+          <button type="button" onclick="filterLabs(&#39;package&#39;)" data-lab-tab="package" class="lab-tab px-3 py-1.5 rounded-md bg-surface-subtle text-on-surface font-label text-label-sm">الباقات</button>
+          <button type="button" onclick="filterLabs(&#39;lab&#39;)" data-lab-tab="lab" class="lab-tab px-3 py-1.5 rounded-md bg-surface-subtle text-on-surface font-label text-label-sm">التحاليل</button>
+        </div>
+      </div>
+
+      <div id="labs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md tabular-nums"></div>
+    </section>
+
+    <!-- 8. NEWS & MEDICAL AWARENESS (With Photos & Reader Modal) -->
+    <section id="news" class="flex flex-col gap-gutter-md">
+      <div>
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">أخبار المركز والتوعية الطبية</h2>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">أحدث الإعلانات والنصائح الطبية لمرضانا</p>
+      </div>
+      <div id="news-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md"></div>
+    </section>
+
+    <!-- 9. INTERACTIVE BOOKING SECTION -->
+    <section id="booking" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-start">
+      <div class="lg:col-span-5 flex flex-col gap-3">
+        <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">حجز فوري أونلاين</span>
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">احجز موعدك في العيادة أو السحب المنزلي</h2>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">
+          بمجرد تأكيد الحجز، يصدر لك كود حجز فوري لتسريع دخولك عند موظف الاستقبال دون انتظار.
+        </p>
+        <div class="p-4 rounded-md bg-surface-subtle border border-outline flex flex-col gap-2 text-body-sm">
+          <div class="flex items-center gap-2 font-label text-label-md text-on-surface">
+            <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">location_on</span>
+            <span id="pub-booking-address">شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة</span>
+          </div>
+          <div class="flex items-start gap-2 text-on-surface-subtle">
+            <span class="material-symbols-outlined text-[18px] text-primary mt-0.5" aria-hidden="true">call</span>
+            <div id="pub-booking-phones" class="flex flex-col gap-1 font-latin tabular-nums text-right">
+              <div class="flex flex-wrap items-center gap-1.5" dir="ltr">
+                <a href="tel:01038949414" class="hover:text-primary transition-colors">01038949414</a>
+                <span class="text-on-surface-muted">-</span>
+                <a href="tel:01038949415" class="hover:text-primary transition-colors">01038949415</a>
+              </div>
+              <div dir="ltr">
+                <a href="tel:0233835778" class="hover:text-primary transition-colors">0233835778</a>
+                <span class="font-body text-label-sm text-on-surface-muted" dir="rtl">(أرضي)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <form onsubmit="submitBooking(event)" class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">التخصص / الخدمة</span>
+          <select id="bk-spec" onchange="syncDoctorsSelect()" class="px-3 py-2.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-body text-body-sm focus:border-primary focus-visible:ring-2 focus-visible:ring-primary outline-none"></select>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">الطبيب / الباقة</span>
+          <select id="bk-doc" onchange="syncDoctorSlots()" class="px-3 py-2.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-body text-body-sm focus:border-primary focus-visible:ring-2 focus-visible:ring-primary outline-none"></select>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">اسم المريض</span>
+          <input id="bk-name" required type="text" placeholder="الاسم ثلاثي" class="px-3 py-2.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-body text-body-sm focus:border-primary focus-visible:ring-2 focus-visible:ring-primary outline-none">
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">رقم الموبايل</span>
+          <input id="bk-phone" required type="tel" dir="ltr" placeholder="010xxxxxxxx" class="px-3 py-2.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-latin text-latin-sm focus:border-primary focus-visible:ring-2 focus-visible:ring-primary outline-none">
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">الموعد المتاح للطبيب</span>
+          <select id="bk-slot" class="px-3 py-2.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-body text-body-sm focus:border-primary focus-visible:ring-2 focus-visible:ring-primary outline-none"></select>
+        </label>
+
+        <div class="flex items-end">
+          <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-lg shadow-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+            <span>إرسال طلب الحجز</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 10. LOCATION MAP & WORKING HOURS -->
+    <section id="contact" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-stretch">
+      <div class="lg:col-span-5 flex flex-col justify-between gap-4">
+        <div class="flex flex-col gap-2">
+          <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">موقع الفرع ومواعيد العمل</span>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">زورونا في مركز البركة الطبي بالجامع الكبير</h2>
+          <p id="pub-branch-address" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة.</p>
+        </div>
+        <div class="flex flex-col gap-2.5 text-body-sm">
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex flex-wrap items-center justify-between gap-2">
+            <span class="font-label text-label-md text-on-surface">العيادات الخارجية</span>
+            <span class="font-body text-body-sm text-primary font-bold">السبت – الخميس • 9 ص – 11 م</span>
+          </div>
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex flex-wrap items-center justify-between gap-2">
+            <span class="font-label text-label-md text-on-surface">معمل التحاليل والسحب المنزلي</span>
+            <span class="font-body text-body-sm text-primary font-bold">يومياً • 8 ص – 11 م</span>
+          </div>
+          <div class="p-3 rounded-md bg-surface-subtle border border-outline flex flex-wrap items-start justify-between gap-2">
+            <span class="font-label text-label-md text-on-surface">أرقام الحجز والطوارئ</span>
+            <div id="pub-contact-phones" class="flex flex-col gap-1 items-end font-latin text-latin-md text-on-surface tabular-nums">
+              <div class="flex flex-wrap items-center justify-end gap-1.5" dir="ltr">
+                <a href="tel:01038949414" class="hover:text-primary transition-colors">01038949414</a>
+                <span class="text-on-surface-muted">-</span>
+                <a href="tel:01038949415" class="hover:text-primary transition-colors">01038949415</a>
+              </div>
+              <div dir="ltr">
+                <a href="tel:0233835778" class="hover:text-primary transition-colors">0233835778</a>
+                <span class="font-body text-label-sm text-on-surface-muted" dir="rtl">(أرضي)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 rounded-lg overflow-hidden border border-outline bg-surface-subtle min-h-[300px] flex flex-col justify-between p-4 gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-[24px] text-primary" aria-hidden="true">map</span>
+            <div>
+              <div class="font-title text-title-md text-on-surface">مركز البركة الطبي بالجامع الكبير — فيصل</div>
+              <div class="font-latin text-latin-sm text-on-surface-muted" dir="ltr">29.9973° N, 31.1489° E • Giza, Egypt</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <a href="https://www.google.com/maps/dir/?api=1&amp;destination=29.9972626,31.1488612" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-md bg-surface-card border border-outline text-on-surface font-label text-label-sm hover:border-primary whitespace-nowrap">توجيهات الوصول</a>
+            <a href="https://www.google.com/maps/place/%D9%85%D8%B1%D9%83%D8%B2+%D8%A7%D9%84%D8%A8%D8%B1%D9%83%D8%A9+%D8%A7%D9%84%D8%B7%D8%A8%D9%8A+%D8%A8%D8%A7%D9%84%D8%AC%D8%A7%D9%85%D8%B9+%D8%A7%D9%84%D9%83%D8%A8%D9%8A%D8%B1%E2%80%AD/@29.9972626,31.1488612,17z/data=!3m1!4b1!4m6!3m5!1s0x1458459100f643fb:0x85093dfc473757f0!8m2!3d29.9972626!4d31.1488612!16s%2Fg%2F11_1t5dywx?entry=ttu&amp;g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover whitespace-nowrap">فتح في Google Maps</a>
+          </div>
+        </div>
+        <a href="https://www.google.com/maps/place/%D9%85%D8%B1%D9%83%D8%B2+%D8%A7%D9%84%D8%A8%D8%B1%D9%83%D8%A9+%D8%A7%D9%84%D8%B7%D8%A8%D9%8A+%D8%A8%D8%A7%D9%84%D8%AC%D8%A7%D9%85%D8%B9+%D8%A7%D9%84%D9%83%D8%A8%D9%8A%D8%B1%E2%80%AD/@29.9972626,31.1488612,17z/data=!3m1!4b1!4m6!3m5!1s0x1458459100f643fb:0x85093dfc473757f0!8m2!3d29.9972626!4d31.1488612!16s%2Fg%2F11_1t5dywx?entry=ttu&amp;g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D" target="_blank" rel="noopener noreferrer" aria-label="فتح موقع مركز البركة الطبي بالجامع الكبير على خرائط جوجل" class="block flex-1 rounded-md overflow-hidden border border-outline bg-surface-card min-h-[240px] relative group">
+          <svg viewBox="0 0 640 260" class="w-full h-full min-h-[240px] block" role="img" aria-label="خريطة شارع الملك فيصل — بالجامع الكبير">
+            <rect width="640" height="260" fill="#F1F5F9"></rect>
+            <!-- City blocks -->
+            <rect x="24" y="20" width="170" height="78" rx="8" fill="#E2E8F0"></rect>
+            <rect x="218" y="20" width="190" height="78" rx="8" fill="#E2E8F0"></rect>
+            <rect x="432" y="20" width="184" height="78" rx="8" fill="#E2E8F0"></rect>
+            <rect x="24" y="162" width="170" height="78" rx="8" fill="#E2E8F0"></rect>
+            <rect x="218" y="162" width="190" height="78" rx="8" fill="#E2E8F0"></rect>
+            <rect x="432" y="162" width="184" height="78" rx="8" fill="#E2E8F0"></rect>
+            <!-- Secondary streets -->
+            <rect x="194" y="0" width="24" height="260" fill="#FFFFFF"></rect>
+            <rect x="408" y="0" width="24" height="260" fill="#FFFFFF"></rect>
+            <!-- Main King Faisal Street -->
+            <rect x="0" y="108" width="640" height="44" fill="#FFFFFF"></rect>
+            <line x1="0" y1="130" x2="640" y2="130" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="10 8"></line>
+            <text x="115" y="135" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" font-family="Cairo">شارع الملك فيصل الرئيسي</text>
+            <text x="520" y="135" text-anchor="middle" fill="#475569" font-size="12" font-weight="600" font-family="Cairo">اتجاه الجيزة / الهرم</text>
+            <!-- Landmarks -->
+            <rect x="456" y="42" width="136" height="36" rx="6" fill="#CCFBF1" stroke="#0E7C7B" stroke-width="1.5"></rect>
+            <text x="524" y="64" text-anchor="middle" fill="#0B2545" font-size="12" font-weight="700" font-family="Cairo">الجامع الكبير</text>
+            <!-- Clinic Pin -->
+            <circle cx="313" cy="96" r="24" fill="#0E7C7B" opacity="0.16"></circle>
+            <path d="M313 44 C298 44 287 55 287 70 C287 89 313 114 313 114 C313 114 339 89 339 70 C339 55 328 44 313 44 Z" fill="#0E7C7B"></path>
+            <circle cx="313" cy="69" r="9" fill="#FFFFFF"></circle>
+            <rect x="220" y="176" width="186" height="38" rx="8" fill="#0B2545"></rect>
+            <text x="313" y="199" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700" font-family="Cairo">مركز البركة الطبي بالجامع الكبير</text>
+          </svg>
+        </a>
+        <div class="text-label-sm text-on-surface-muted font-body">شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة • موقف سيارات متاح أمام المركز.</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 11. FOOTER -->
+  <footer class="bg-secondary text-on-secondary border-t border-outline-strong mt-8">
+    <div class="max-w-[1280px] mx-auto px-4 sm:px-gutter-xl py-6 sm:py-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-3">
+        <img src="images/logo.jpeg" alt="شعار مركز البركة الطبي" class="w-12 h-12 rounded-full object-cover border border-outline bg-surface-card shrink-0">
+        <div>
+          <div data-design-text-token="title-lg" class="font-title text-title-lg text-on-secondary">مركز البركة الطبي بالجامع الكبير — فيصل</div>
+          <p id="pub-footer-address" data-design-text-token="body-sm" class="font-body text-body-sm text-on-secondary-deep">شارع الملك فيصل الرئيسي — بالجامع الكبير، الجيزة</p>
+          <div class="flex flex-col gap-0.5 mt-1 font-latin text-latin-sm text-on-secondary-deep tabular-nums">
+            <div class="flex flex-wrap items-center gap-1.5" dir="ltr">
+              <a href="tel:01038949414" class="hover:text-on-secondary transition-colors">01038949414</a>
+              <span class="opacity-70">-</span>
+              <a href="tel:01038949415" class="hover:text-on-secondary transition-colors">01038949415</a>
+            </div>
+            <div dir="ltr">
+              <a href="tel:0233835778" class="hover:text-on-secondary transition-colors">0233835778</a>
+              <span class="font-body text-label-sm opacity-80" dir="rtl">(أرضي)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <a href="#booking" class="px-4 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md transition-colors">احجز كشفك الآن</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== INTERACTIVE MODAL ==================== -->
+  <div id="portal-modal" class="hidden fixed inset-0 z-50 bg-secondary/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeModal()">
+    <div class="bg-surface-card rounded-xl border border-outline shadow-lg max-w-lg w-full max-h-[90vh] overflow-y-auto p-4 sm:p-gutter-lg flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-outline pb-3">
+        <h3 id="modal-title" class="font-title text-title-lg text-on-surface"></h3>
+        <button type="button" onclick="closeModal()" class="p-1.5 rounded-md hover:bg-surface-subtle text-on-surface-muted" aria-label="إغلاق">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+      <div id="modal-body" class="flex flex-col gap-3"></div>
+    </div>
+  </div>
+
+  <script>
+    const SPECIALTIES = [
+      { id: 'sp1', name: 'باطنة', desc: 'متابعة السكر والضغط وأمراض الكبد والمعدة والجهاز الهضمي.', icon: 'stethoscope', fee: '350 ج.م' },
+      { id: 'sp5', name: 'أطفال', desc: 'متابعة النمو والتطعيمات وحساسية الصدر وحديثي الولادة.', icon: 'child_care', fee: '300 ج.م' },
+      { id: 'sp3', name: 'أسنان', desc: 'علاج الجذور والحشو والتركيبات بأحدث أجهزة التعقيم.', icon: 'dentistry', fee: '250 ج.م' },
+      { id: 'sp2', name: 'نساء وتوليد ومتابعة حمل', desc: 'متابعة الحمل بالسونار رباعي الأبعاد والرعاية النسائية.', icon: 'pregnant_woman', fee: '350 ج.م' },
+      { id: 'sp6', name: 'عظام', desc: 'علاج آلام الظهر وخشونة الركبة والمفاصل وإصابات الملاعب.', icon: 'orthopedics', fee: '400 ج.م' },
+      { id: 'sp4', name: 'جلدية وتناسلية', desc: 'علاج الأمراض الجلدية وتساقط الشعر والإكزيما والتجميل.', icon: 'dermatology', fee: '280 ج.م' },
+      { id: 'sp7', name: 'مسالك بولية', desc: 'تشخيص وعلاج أمراض الكلى والمسالك البولية والبروستاتا.', icon: 'urology', fee: '350 ج.م' },
+      { id: 'sp8', name: 'أنف وأذن وحنجرة', desc: 'علاج التهابات الأذن والجيوب الأنفية والحنجرة والسمعيات.', icon: 'hearing', fee: '300 ج.م' },
+      { id: 'sp9', name: 'مخ وأعصاب', desc: 'متابعة الصداع المزمن والجلطات والتهاب الأعصاب الطرفية.', icon: 'neurology', fee: '400 ج.م' },
+      { id: 'sp10', name: 'رمد (عيون)', desc: 'فحص النظر وقاع العين وعلاج التهابات ومياه العين.', icon: 'visibility', fee: '300 ج.م' },
+      { id: 'sp11', name: 'قلب وصدر', desc: 'تشخيص أمراض القلب والأوعية الدموية وأمراض الصدر والحساسية.', icon: 'cardiology', fee: '400 ج.م' },
+      { id: 'sp12', name: 'نفسية وعصبية', desc: 'استشارات الصحة النفسية وعلاج القلق والاكتئاب واضطرابات النوم.', icon: 'psychology', fee: '350 ج.م' },
+      { id: 'sp13', name: 'علاج طبيعي', desc: 'برامج التأهيل الحركي وعلاج إصابات المفاصل والعمود الفقري.', icon: 'physical_therapy', fee: '250 ج.م' },
+      { id: 'sp14', name: 'سونار', desc: 'فحوصات الموجات فوق الصوتية للبطن والحوض ومتابعة الحمل.', icon: 'monitor_heart', fee: '300 ج.م' },
+      { id: 'sp15', name: 'أشعة تشخيصية', desc: 'الأشعة السينية الرقمية والفحوصات التشخيصية الدقيقة.', icon: 'radiology', fee: '350 ج.م' }
+    ];
+
+    const DOCTORS = [
+      { id: 'd1', name: 'د. كريم المنشاوي', title: 'استشاري الباطنة والجهاز الهضمي', sp: 'sp1', fee: 350, schedule: 'السبت، الإثنين، الأربعاء • 5 م – 9 م', slots: ['السبت — 05:30 م', 'السبت — 07:00 م', 'الإثنين — 06:00 م'], bio: 'دكتوراه الباطنة العامة جامعة القاهرة، خبرة 15 عاماً في متابعة السكر والضغط والقولون.', photo: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=650&q=85' },
+      { id: 'd2', name: 'د. سمر فؤاد', title: 'استشاري النساء والتوليد', sp: 'sp2', fee: 350, schedule: 'الأحد، الثلاثاء، الخميس • 5 م – 9 م', slots: ['الأحد — 05:00 م', 'الثلاثاء — 06:30 م', 'الخميس — 08:00 م'], bio: 'ماجستير ودكتوراه النساء والتوليد، متابعة الحمل بالسونار رباعي الأبعاد ورعاية ما بعد الولادة.', photo: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=650&q=85' },
+      { id: 'd6', name: 'د. شريف نصار', title: 'أستاذ مساعد جراحة العظام', sp: 'sp6', fee: 400, schedule: 'السبت، الثلاثاء، الخميس • 6 م – 10 م', slots: ['السبت — 06:30 م', 'الثلاثاء — 07:30 م', 'الخميس — 09:00 م'], bio: 'علاج آلام أسفل الظهر والانزلاق الغضروفي وخشونة الركبة وإصابات الملاعب.', photo: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=650&q=85' },
+      { id: 'd5', name: 'د. منى عبد الرحمن', title: 'استشاري طب الأطفال وحديثي الولادة', sp: 'sp5', fee: 300, schedule: 'يومياً عدا الجمعة • 4 م – 8 م', slots: ['اليوم — 04:30 م', 'اليوم — 06:00 م', 'غداً — 05:00 م'], bio: 'متخصصة في تغذية الأطفال، متابعة النمو، وحساسية الصدر عند الأطفال.', photo: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=650&q=85' },
+      { id: 'd3', name: 'د. عمر حسني', title: 'أخصائي طب وجراحة الأسنان', sp: 'sp3', fee: 250, schedule: 'يومياً عدا الجمعة • 2 م – 9 م', slots: ['اليوم — 03:00 م', 'اليوم — 05:30 م', 'غداً — 04:00 م'], bio: 'ماجستير علاج الجذور والتركيبات الثابتة بأحدث أجهزة التعقيم بدون ألم.', photo: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=650&q=85' },
+      { id: 'd4', name: 'د. ياسمين فؤاد', title: 'أخصائي الجلدية والتجميل', sp: 'sp4', fee: 280, schedule: 'الأحد، الإثنين، الأربعاء • 5 م – 8 م', slots: ['الأحد — 05:30 م', 'الإثنين — 06:30 م', 'الأربعاء — 07:30 م'], bio: 'علاج تساقط الشعر، الإكزيما، وحب الشباب وفق أحدث البروتوكولات الطبية.', photo: 'https://images.unsplash.com/photo-1582750433449-648ed127bb54?auto=format&fit=crop&w=650&q=85' }
+    ];
+
+    const LABS = [
+      { id: 'l1', type: 'package', name: 'باقة الفحص الشامل', desc: 'صورة دم كاملة + وظائف كبد وكلى + سكر صائم ودهون', orig: 1050, price: 850, fast: 'صيام 10 ساعات' },
+      { id: 'l2', type: 'package', name: 'باقة متابعة السكر', desc: 'سكر تراكمي HbA1c + سكر صائم + وظائف كلى', orig: 520, price: 420, fast: 'صيام 8 ساعات' },
+      { id: 'l3', type: 'package', name: 'باقة الغدة والفيتامينات', desc: 'TSH + فيتامين د + فيتامين B12 + مخزون الحديد', orig: 1180, price: 950, fast: 'بدون صيام' },
+      { id: 'l4', type: 'lab', name: 'صورة دم كاملة (CBC)', desc: 'فحص شامل للأنيميا والصفائح وكرات الدم البيضاء', orig: 180, price: 140, fast: 'بدون صيام' },
+      { id: 'l5', type: 'lab', name: 'وظائف كبد وكلى كاملة', desc: 'ALT, AST, Creatinine, Urea, Albumin', orig: 380, price: 300, fast: 'بدون صيام' },
+      { id: 'l6', type: 'lab', name: 'تحليل دهون الدم (Lipid Profile)', desc: 'كوليسترول كلي + دهون ثلاثية + HDL / LDL', orig: 320, price: 250, fast: 'صيام 12 ساعة' }
+    ];
+
+    const NEWS = [
+      { id: 'n1', cat: 'خدمات المعمل', date: '2026-12-03', title: 'جولات السحب المنزلي الصباحية في فيصل والهرم', excerpt: 'تبدأ زيارات السحب المنزلي من الثامنة صباحاً يومياً لمرضى الصيام وكبار السن.', body: 'حرصاً على راحة كبار السن والمرضى الذين تتطلب تحاليلهم الصيام لساعات طويلة، تبدأ جولات فنيي السحب المنزلي من الساعة الثامنة صباحاً يومياً في فيصل والهرم والطالبية والمريوطية.', photo: 'https://images.unsplash.com/photo-1581594693702-fbdc51b2763b?auto=format&fit=crop&w=700&q=85' },
+      { id: 'n2', cat: 'الفريق الطبي', date: '2026-11-27', title: 'مواعيد عيادة العظام والمفاصل مع د. شريف نصار', excerpt: 'تستقبل العيادة المرضى أيام السبت والثلاثاء والخميس من 6 حتى 10 مساءً.', body: 'يستقبل الدكتور شريف نصار، أستاذ مساعد جراحة العظام، حالات العمود الفقري وخشونة المفاصل وإصابات الملاعب بأحدث بروتوكولات العلاج.', photo: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=700&q=85' },
+      { id: 'n3', cat: 'توعية طبية', date: '2026-11-19', title: 'كيف تستعد بشكل صحيح لتحليل الدهون والسكر الصائم؟', excerpt: 'إرشادات بسيطة حول ساعات الصيام وشرب الماء ومواعيد الأدوية قبل السحب.', body: 'يتطلب تحليل السكر الصائم الامتناع عن الطعام والمشروبات (ما عدا الماء العادي) لمدة 8 ساعات على الأقل. أما تحليل دهون الدم الكاملة فيُفضّل الصيام من 10 إلى 12 ساعة.', photo: 'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=700&q=85' }
+    ];
+
+    let activeSp = 'all';
+    let activeLab = 'all';
+
+    function renderSpecialties() {
+      document.getElementById('specialties-grid').innerHTML = SPECIALTIES.map(s => `
+        <button type="button" onclick="selectSpecialty('${s.id}')" class="text-right bg-surface-card hover:border-primary rounded-lg border border-outline p-gutter-md shadow-sm flex items-start gap-3 transition-colors">
+          <div class="w-11 h-11 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">${s.icon}</span>
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-title text-title-md text-on-surface">${s.name}</h3>
+              <span class="font-latin text-latin-sm text-primary font-bold">${s.fee}</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-subtle mt-1">${s.desc}</p>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function renderDocPills() {
+      const pills = [{ id: 'all', name: 'الكل' }, ...SPECIALTIES];
+      document.getElementById('doc-filter-pills').innerHTML = pills.map(p => `
+        <button type="button" onclick="filterDoctors('${p.id}')" class="shrink-0 px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${activeSp === p.id ? 'bg-primary text-on-primary' : 'bg-surface-card border border-outline text-on-surface hover:border-primary'}">${p.name}</button>
+      `).join('');
+    }
+
+    function renderDoctors() {
+      const list = activeSp === 'all' ? DOCTORS : DOCTORS.filter(d => d.sp === activeSp);
+      if (!list.length) {
+        const spObj = SPECIALTIES.find(s => s.id === activeSp);
+        document.getElementById('doctors-grid').innerHTML = `
+          <div class="col-span-full bg-surface-card rounded-lg border border-outline p-gutter-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <div class="w-11 h-11 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">${spObj ? spObj.icon : 'medical_services'}</span>
+              </div>
+              <div>
+                <h3 class="font-title text-title-md text-on-surface">عيادة ${spObj ? spObj.name : ''} — الكشف ${spObj ? spObj.fee : ''}</h3>
+                <p class="font-body text-body-sm text-on-surface-subtle mt-1">يمكنك إرسال طلب الحجز مباشرة وسيتولى فريق الاستقبال تأكيد أقرب موعد متاح مع الاستشاري المختص.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="filterDoctors('all')" class="px-3 py-2 rounded-md bg-surface-subtle border border-outline text-on-surface font-label text-label-sm hover:border-primary">عرض كل الأطباء</button>
+              <a href="#booking" class="px-4 py-2 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover">احجز في العيادة الآن</a>
+            </div>
+          </div>
+        `;
+        return;
+      }
+      document.getElementById('doctors-grid').innerHTML = list.map(d => `
+        <article class="bg-surface-card rounded-lg border border-outline overflow-hidden shadow-sm flex flex-col justify-between">
+          <div class="relative aspect-[4/3] bg-primary-container overflow-hidden flex items-center justify-center">
+            ${d.photo ? `<img src="${d.photo}" alt="${d.name}" loading="lazy" onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');" class="w-full h-full object-cover object-[50%_18%]" />` : ''}
+            <div class="${d.photo ? 'hidden' : ''} flex flex-col items-center justify-center gap-1 text-on-primary-container">
+              <span class="material-symbols-outlined text-[48px]" aria-hidden="true">person</span>
+              <span class="font-label text-label-sm">${d.name}</span>
+            </div>
+          </div>
+          <div class="p-gutter-md flex flex-col gap-2 flex-1 justify-between">
+            <div>
+              <h3 class="font-title text-title-md text-on-surface">${d.name}</h3>
+              <div class="font-body text-body-sm text-primary font-semibold">${d.title}</div>
+              <div class="font-body text-body-sm text-on-surface-subtle mt-1">${d.schedule}</div>
+            </div>
+            <div class="pt-3 border-t border-outline flex flex-wrap items-center justify-between gap-2 tabular-nums">
+              <span class="font-title text-title-md text-on-surface">${d.fee} ج.م</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="openDocBio('${d.id}')" class="px-3 py-1.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-label text-label-sm hover:border-primary">التفاصيل</button>
+                <button type="button" onclick="bookWithDoctor('${d.id}')" class="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover">احجز الآن</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function filterDoctors(spId) {
+      activeSp = spId;
+      renderDocPills();
+      renderDoctors();
+    }
+
+    function selectSpecialty(spId) {
+      filterDoctors(spId);
+      document.getElementById('bk-spec').value = spId;
+      syncDoctorsSelect();
+      try { history.replaceState(null, '', '#specialty-' + spId); } catch (e) {}
+      document.getElementById('doctors').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function bookWithDoctor(docId) {
+      const d = DOCTORS.find(x => x.id === docId);
+      if (d) {
+        document.getElementById('bk-spec').value = d.sp;
+        syncDoctorsSelect();
+        document.getElementById('bk-doc').value = d.name + ' — ' + d.fee + ' ج.م';
+        syncDoctorSlots();
+      }
+      document.getElementById('booking').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function renderLabs() {
+      const list = activeLab === 'all' ? LABS : LABS.filter(l => l.type === activeLab);
+      document.getElementById('labs-grid').innerHTML = list.map(l => `
+        <div class="p-gutter-md rounded-md bg-surface-subtle border border-outline flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">${l.fast}</span>
+              <span class="text-body-sm text-on-surface-muted line-through">${l.orig} ج.م</span>
+            </div>
+            <h3 class="font-title text-title-md text-on-surface mt-2">${l.name}</h3>
+            <p class="font-body text-body-sm text-on-surface-subtle mt-1">${l.desc}</p>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-outline">
+            <span class="font-title text-title-md text-primary">${l.price} ج.م</span>
+            <button type="button" onclick="bookLab('${l.name} — ${l.price} ج.م')" class="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover">طلب الباقة</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function filterLabs(type) {
+      activeLab = type;
+      document.querySelectorAll('.lab-tab').forEach(b => {
+        const on = b.dataset.labTab === type;
+        b.className = `lab-tab px-3 py-1.5 rounded-md font-label text-label-sm ${on ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'}`;
+      });
+      renderLabs();
+    }
+
+    function bookLab(label) {
+      document.getElementById('bk-spec').value = 'labs';
+      syncDoctorsSelect();
+      document.getElementById('bk-doc').value = label;
+      syncDoctorSlots();
+      document.getElementById('booking').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function renderNews() {
+      document.getElementById('news-grid').innerHTML = NEWS.map(n => `
+        <article class="bg-surface-card rounded-lg border border-outline overflow-hidden shadow-sm flex flex-col justify-between">
+          <div class="aspect-[16/10] bg-surface-subtle overflow-hidden">
+            <img src="${n.photo}" alt="${n.title}" loading="lazy" class="w-full h-full object-cover" />
+          </div>
+          <div class="p-gutter-md flex flex-col gap-2 flex-1 justify-between">
+            <div>
+              <div class="flex items-center justify-between text-label-sm text-on-surface-muted">
+                <span class="text-primary font-bold">${n.cat}</span>
+                <span class="font-latin" dir="ltr">${n.date}</span>
+              </div>
+              <h3 class="font-title text-title-md text-on-surface mt-1">${n.title}</h3>
+              <p class="font-body text-body-sm text-on-surface-subtle mt-1">${n.excerpt}</p>
+            </div>
+            <button type="button" onclick="openNews('${n.id}')" class="self-start font-label text-label-md text-primary hover:underline pt-2">اقرأ المقال كاملاً ←</button>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function syncDoctorsSelect() {
+      const sp = document.getElementById('bk-spec').value;
+      const docSel = document.getElementById('bk-doc');
+      if (sp === 'labs') {
+        docSel.innerHTML = LABS.map(l => `<option>${l.name} — ${l.price} ج.م</option>`).join('');
+      } else {
+        const docs = DOCTORS.filter(d => d.sp === sp);
+        if (docs.length) {
+          docSel.innerHTML = docs.map(d => `<option>${d.name} — ${d.fee} ج.م</option>`).join('');
+        } else {
+          const spObj = SPECIALTIES.find(s => s.id === sp);
+          docSel.innerHTML = `<option>استشاري ${spObj ? spObj.name : ''} — ${spObj ? spObj.fee : ''}</option>`;
+        }
+      }
+      syncDoctorSlots();
+    }
+
+    function syncDoctorSlots() {
+      const sp = document.getElementById('bk-spec').value;
+      const docVal = document.getElementById('bk-doc').value;
+      const slotSel = document.getElementById('bk-slot');
+      if (sp === 'labs') {
+        slotSel.innerHTML = ['اليوم — 09:00 ص (سحب منزلي)', 'اليوم — 01:00 م (بالمركز)', 'غداً — 08:30 ص (صيام)'].map(s => `<option>${s}</option>`).join('');
+        return;
+      }
+      const d = DOCTORS.find(x => docVal.startsWith(x.name));
+      const slots = d ? d.slots : ['اليوم — أقرب موعد متاح بالعيادة', 'غداً — الفترة الصباحية (10 ص – 2 م)', 'غداً — الفترة المسائية (5 م – 9 م)'];
+      slotSel.innerHTML = slots.map(s => `<option>${s}</option>`).join('');
+    }
+
+    function openModal(title, html) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = html;
+      document.getElementById('portal-modal').classList.remove('hidden');
+    }
+    function closeModal() {
+      document.getElementById('portal-modal').classList.add('hidden');
+    }
+
+    function openDocBio(id) {
+      const d = DOCTORS.find(x => x.id === id);
+      try { history.replaceState(null, '', '#doctor-' + d.id); } catch (e) {}
+      openModal(d.name, `
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div class="w-20 h-20 rounded-lg overflow-hidden border border-outline bg-primary-container flex items-center justify-center shrink-0">
+            ${d.photo ? `<img src="${d.photo}" alt="${d.name}" onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');" class="w-full h-full object-cover object-[50%_18%]" />` : ''}
+            <span class="${d.photo ? 'hidden' : ''} material-symbols-outlined text-[36px] text-on-primary-container" aria-hidden="true">person</span>
+          </div>
+          <div>
+            <div class="font-title text-title-md text-primary">${d.title}</div>
+            <div class="font-body text-body-sm text-on-surface-subtle">${d.schedule}</div>
+            <div class="font-title text-title-md text-on-surface mt-1">الكشف: ${d.fee} ج.م</div>
+          </div>
+        </div>
+        <p class="font-body text-body-md text-on-surface-subtle">${d.bio}</p>
+        <div class="p-3 rounded-md bg-surface-subtle border border-outline text-body-sm">
+          <div class="font-label text-label-md text-on-surface mb-1">المواعيد المتاحة القادمة:</div>
+          <div class="flex flex-wrap gap-1.5">${d.slots.map(s => `<span class="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">${s}</span>`).join('')}</div>
+        </div>
+        <button type="button" onclick="closeModal(); bookWithDoctor('${d.id}')" class="w-full py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg">احجز موعد مع ${d.name}</button>
+      `);
+    }
+
+    function openNews(id) {
+      const n = NEWS.find(x => x.id === id);
+      openModal(n.title, `
+        <img src="${n.photo}" alt="${n.title}" class="w-full h-48 rounded-lg object-cover border border-outline" />
+        <div class="text-label-sm text-primary font-bold">${n.cat} • ${n.date}</div>
+        <p class="font-body text-body-md text-on-surface">${n.body}</p>
+      `);
+    }
+
+    function submitBooking(e) {
+      e.preventDefault();
+      const name = document.getElementById('bk-name').value;
+      const doc = document.getElementById('bk-doc').value;
+      const slot = document.getElementById('bk-slot').value;
+      const code = 'REQ-' + Math.floor(400 + Math.random() * 500);
+      openModal('تم تسجيل طلب الحجز (بانتظار تأكيد الاستقبال)', `
+        <div class="p-4 rounded-lg bg-warning-container text-on-warning-container flex flex-col gap-1 text-center">
+          <span class="font-label text-label-sm">رقم طلب الحجز المبدئي</span>
+          <span class="font-latin text-headline-lg font-extrabold">${code}</span>
+        </div>
+        <div class="text-body-sm space-y-1">
+          <div><strong>المريض:</strong> ${name}</div>
+          <div><strong>الطبيب / الخدمة:</strong> ${doc}</div>
+          <div><strong>الموعد المطلوب:</strong> ${slot}</div>
+          <div class="text-on-surface-muted pt-1">سيتواصل معك فريق الاستقبال هاتفياً أو عبر واتساب لتأكيد الموعد النهائي، ويتم السداد في خزينة المركز قبل الكشف.</div>
+        </div>
+        <button type="button" onclick="closeModal()" class="w-full py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg">تم</button>
+      `);
+    }
+
+    function syncFromCMS() {
+      try {
+        const cmsBanner = localStorage.getItem('albaraka_cms_banner');
+        if (cmsBanner) {
+          const el = document.getElementById('top-announcement-text');
+          if (el) el.textContent = cmsBanner;
+        }
+        const cmsDocs = JSON.parse(localStorage.getItem('albaraka_cms_doctors') || 'null');
+        if (Array.isArray(cmsDocs) && cmsDocs.length) {
+          DOCTORS.length = 0;
+          cmsDocs.forEach(d => DOCTORS.push(d));
+        }
+        const cmsLabs = JSON.parse(localStorage.getItem('albaraka_cms_labs') || 'null');
+        if (Array.isArray(cmsLabs)) {
+          cmsLabs.forEach(cl => {
+            const target = LABS.find(l => l.id === cl.id);
+            if (target && cl.price) target.price = cl.price;
+          });
+        }
+        const cmsContact = JSON.parse(localStorage.getItem('albaraka_cms_contact') || 'null');
+        if (cmsContact) {
+          if (cmsContact.address) {
+            ['pub-booking-address', 'pub-branch-address'].forEach(id => {
+              const el = document.getElementById(id);
+              if (el) el.textContent = cmsContact.address;
+            });
+            const f = document.getElementById('pub-footer-address');
+            if (f) f.textContent = cmsContact.address;
+          }
+          if (cmsContact.phones) {
+            const list = cmsContact.phones.split(/[•,،]/).map(s => s.trim()).filter(Boolean);
+            const html = list.map(p => `<a href="tel:${p}" class="hover:text-primary transition-colors">${p}</a>`).join('');
+            ['pub-booking-phones', 'pub-contact-phones'].forEach(id => {
+              const el = document.getElementById(id);
+              if (el) el.innerHTML = html;
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
+    function syncThemeIcon() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const icon = document.getElementById('theme-toggle-icon');
+      const btn = document.getElementById('theme-toggle-btn');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      if (btn) {
+        const label = isDark ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي';
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('title', label);
+      }
+    }
+
+    function toggleDarkMode() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('albaraka_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+      syncThemeIcon();
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeModal();
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      syncThemeIcon();
+      syncFromCMS();
+      document.getElementById('bk-spec').innerHTML = SPECIALTIES.map(s => `<option value="${s.id}">${s.name}</option>`).join('') + `<option value="labs">التحاليل والباقات الطبية</option>`;
+      syncDoctorsSelect();
+      renderSpecialties();
+      renderDocPills();
+      renderDoctors();
+      renderLabs();
+      renderNews();
+
+      const h = window.location.hash || '';
+      if (h.startsWith('#doctor-')) {
+        const id = h.replace('#doctor-', '');
+        if (DOCTORS.some(d => d.id === id)) openDocBio(id);
+      } else if (h.startsWith('#specialty-')) {
+        const sp = h.replace('#specialty-', '');
+        if (SPECIALTIES.some(s => s.id === sp)) selectSpecialty(sp);
+      }
+    });
+  </script>
+
+
+</body></html>

@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\AppointmentSource;
+use App\Enums\AppointmentStatus;
+use App\Enums\AppointmentType;
+use App\Enums\PaymentStatus;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+
+class Appointment extends Model
+{
+    use LogsActivity;
+
+    protected $fillable = [
+        'booking_code',
+        'type',
+        'source',
+        'status',
+        'patient_id',
+        'patient_name',
+        'patient_phone',
+        'doctor_id',
+        'address',
+        'appointment_date',
+        'slot_time',
+        'subtotal_piasters',
+        'home_visit_fee_piasters',
+        'total_piasters',
+        'paid_piasters',
+        'payment_status',
+        'pending_expires_at',
+        'confirmed_at',
+        'confirmed_by',
+        'visited_at',
+        'unpaid_visit_reason',
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
+        'notes',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'type' => AppointmentType::class,
+            'source' => AppointmentSource::class,
+            'status' => AppointmentStatus::class,
+            'payment_status' => PaymentStatus::class,
+            'appointment_date' => 'date',
+            'subtotal_piasters' => 'integer',
+            'home_visit_fee_piasters' => 'integer',
+            'total_piasters' => 'integer',
+            'paid_piasters' => 'integer',
+            'pending_expires_at' => 'datetime',
+            'confirmed_at' => 'datetime',
+            'visited_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly([
+                'status',
+                'paid_piasters',
+                'payment_status',
+                'cancel_reason',
+                'unpaid_visit_reason',
+                'appointment_date',
+                'slot_time',
+            ])
+            ->logOnlyDirty();
+    }
+
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    public function doctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(AppointmentItem::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->orderByDesc('paid_at')->orderByDesc('id');
+    }
+
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function getRemainingPiastersAttribute(): int
+    {
+        return max(0, $this->total_piasters - $this->paid_piasters);
+    }
+
+    public function isLockedForEditing(): bool
+    {
+        return $this->status !== AppointmentStatus::Pending
+            || $this->paid_piasters > 0
+            || $this->payments()->exists();
+    }
+}

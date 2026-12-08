@@ -1,0 +1,233 @@
+<?php
+
+namespace App\Filament\Resources\Appointments;
+
+use App\Enums\AppointmentSource;
+use App\Enums\AppointmentStatus;
+use App\Enums\AppointmentType;
+use App\Enums\PaymentStatus;
+use App\Filament\Resources\Appointments\Actions\AppointmentActions;
+use App\Filament\Resources\Appointments\Pages\CreateAppointment;
+use App\Filament\Resources\Appointments\Pages\ListAppointments;
+use App\Filament\Resources\Appointments\Pages\ViewAppointment;
+use App\Filament\Resources\Appointments\RelationManagers\PaymentsRelationManager;
+use App\Models\Appointment;
+use App\Support\Money;
+use App\Support\SlotFormatter;
+use BackedEnum;
+use Filament\Actions\ViewAction;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+class AppointmentResource extends Resource
+{
+    protected static ?string $model = Appointment::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
+
+    protected static ?string $navigationLabel = 'الحجوزات والاستقبال';
+
+    protected static ?string $modelLabel = 'حجز';
+
+    protected static ?string $pluralModelLabel = 'الحجوزات';
+
+    protected static ?int $navigationSort = 1;
+
+    public static function getNavigationBadge(): ?string
+    {
+        $count = Appointment::query()
+            ->where('status', AppointmentStatus::Pending->value)
+            ->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): string|array|null
+    {
+        return 'warning';
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('تفاصيل الحجز')
+                    ->columns(3)
+                    ->schema([
+                        TextEntry::make('booking_code')
+                            ->label('كود الحجز')
+                            ->extraAttributes(['dir' => 'ltr'])
+                            ->weight('bold'),
+                        TextEntry::make('status')->label('الحالة')->badge(),
+                        TextEntry::make('payment_status')->label('حالة الدفع')->badge(),
+                        TextEntry::make('type')->label('النوع')->badge(),
+                        TextEntry::make('source')->label('المصدر')->badge(),
+                        TextEntry::make('patient_name')->label('اسم المريض'),
+                        TextEntry::make('patient_phone')
+                            ->label('رقم الموبايل')
+                            ->extraAttributes(['dir' => 'ltr']),
+                        TextEntry::make('doctor.name')
+                            ->label('الطبيب')
+                            ->placeholder('معمل / سحب منزلي'),
+                        TextEntry::make('appointment_date')
+                            ->label('التاريخ')
+                            ->date('Y-m-d'),
+                        TextEntry::make('slot_time')
+                            ->label('الموعد')
+                            ->formatStateUsing(fn (?string $state): string => SlotFormatter::toArabic12h($state)),
+                        TextEntry::make('address')
+                            ->label('العنوان')
+                            ->placeholder('—')
+                            ->columnSpan(2),
+                        TextEntry::make('total_piasters')
+                            ->label('الإجمالي')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state)),
+                        TextEntry::make('paid_piasters')
+                            ->label('المدفوع')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state)),
+                        TextEntry::make('remaining_piasters')
+                            ->label('المتبقي')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->color(fn (int $state): string => $state > 0 ? 'danger' : 'success'),
+                        TextEntry::make('cancel_reason')
+                            ->label('سبب الإلغاء')
+                            ->visible(fn (Appointment $record): bool => filled($record->cancel_reason))
+                            ->columnSpanFull(),
+                        TextEntry::make('unpaid_visit_reason')
+                            ->label('سبب الدخول بدون سداد كامل')
+                            ->visible(fn (Appointment $record): bool => filled($record->unpaid_visit_reason))
+                            ->columnSpanFull(),
+                        TextEntry::make('notes')
+                            ->label('ملاحظات')
+                            ->placeholder('—')
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('البنود')
+                    ->schema([
+                        RepeatableEntry::make('items')
+                            ->label('')
+                            ->columns(3)
+                            ->schema([
+                                TextEntry::make('item_name_snapshot')->label('البند'),
+                                TextEntry::make('item_type')->label('النوع')->badge(),
+                                TextEntry::make('line_total_piasters')
+                                    ->label('القيمة')
+                                    ->formatStateUsing(fn (int $state): string => Money::format($state)),
+                            ]),
+                    ]),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->poll('30s')
+            ->defaultSort('id', 'desc')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['doctor', 'items']))
+            ->columns([
+                TextColumn::make('booking_code')
+                    ->label('الكود')
+                    ->searchable()
+                    ->sortable()
+                    ->extraAttributes(['dir' => 'ltr']),
+                TextColumn::make('patient_name')
+                    ->label('المريض')
+                    ->searchable(),
+                TextColumn::make('patient_phone')
+                    ->label('الموبايل')
+                    ->searchable()
+                    ->extraAttributes(['dir' => 'ltr']),
+                TextColumn::make('type')
+                    ->label('النوع')
+                    ->badge(),
+                TextColumn::make('doctor_or_items')
+                    ->label('الطبيب / الخدمة')
+                    ->getStateUsing(fn (Appointment $record): string => $record->doctor
+                        ? $record->doctor->name
+                        : ($record->items->pluck('item_name_snapshot')->implode('، ') ?: '—'))
+                    ->limit(35),
+                TextColumn::make('appointment_date')
+                    ->label('التاريخ')
+                    ->date('Y-m-d')
+                    ->sortable(),
+                TextColumn::make('slot_time')
+                    ->label('الموعد')
+                    ->sortable()
+                    ->formatStateUsing(fn (?string $state): string => SlotFormatter::toArabic12h($state)),
+                TextColumn::make('total_piasters')
+                    ->label('الإجمالي')
+                    ->formatStateUsing(fn (int $state): string => Money::format($state)),
+                TextColumn::make('paid_piasters')
+                    ->label('المدفوع')
+                    ->formatStateUsing(fn (int $state): string => Money::format($state)),
+                TextColumn::make('remaining_piasters')
+                    ->label('المتبقي')
+                    ->formatStateUsing(fn (int $state): string => Money::format($state))
+                    ->color(fn (int $state): string => $state > 0 ? 'danger' : 'success'),
+                TextColumn::make('payment_status')
+                    ->label('الدفع')
+                    ->badge(),
+                TextColumn::make('status')
+                    ->label('الحالة')
+                    ->badge(),
+                TextColumn::make('source')
+                    ->label('المصدر')
+                    ->badge()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('الحالة')
+                    ->options(AppointmentStatus::class),
+                SelectFilter::make('payment_status')
+                    ->label('حالة الدفع')
+                    ->options(PaymentStatus::class),
+                SelectFilter::make('type')
+                    ->label('النوع')
+                    ->options(AppointmentType::class),
+                SelectFilter::make('doctor_id')
+                    ->label('الطبيب')
+                    ->relationship('doctor', 'name'),
+                Filter::make('today')
+                    ->label('حجوزات اليوم')
+                    ->query(fn (Builder $query): Builder => $query->whereDate('appointment_date', today('Africa/Cairo'))),
+                Filter::make('upcoming')
+                    ->label('الحجوزات القادمة')
+                    ->query(fn (Builder $query): Builder => $query->whereDate('appointment_date', '>=', today('Africa/Cairo'))),
+            ])
+            ->recordActions([
+                AppointmentActions::confirm(),
+                AppointmentActions::recordPayment(),
+                AppointmentActions::markVisited(),
+                AppointmentActions::cancel(),
+                AppointmentActions::whatsapp(),
+                ViewAction::make()->label('عرض'),
+            ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            PaymentsRelationManager::class,
+        ];
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListAppointments::route('/'),
+            'create' => CreateAppointment::route('/create'),
+            'view' => ViewAppointment::route('/{record}'),
+        ];
+    }
+}

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield('title', 'مركز البركة الطبي — فرع فيصل')</title>
+    <meta name="description" content="@yield('meta_description', 'مركز البركة الطبي — فرع فيصل: حجز عيادات أونلاين، معمل تحاليل طبية وباقات فحص شاملة، وسحب منزلي.')">
+    <link rel="canonical" href="@yield('canonical', url()->current())">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @livewireStyles
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('albaraka_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (saved === 'dark' || (!saved && prefersDark)) {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    @stack('schema')
+</head>
+<body class="bg-surface text-on-surface font-body antialiased overflow-x-hidden">
+
+    @if(($settings['topbar_visible'] ?? '0') === '1' && filled($settings['topbar_message'] ?? ''))
+        <div class="bg-primary text-on-primary border-b border-primary-hover">
+            <div class="max-w-[1280px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">campaign</span>
+                    <span>{{ $settings['topbar_message'] }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 tabular-nums">
+                    @if(filled($settings['phone_booking'] ?? ''))
+                        <span class="font-latin" dir="ltr">{{ $settings['phone_booking'] }}</span>
+                    @endif
+                    @if(filled($settings['working_hours'] ?? ''))
+                        <span>{{ $settings['working_hours'] }}</span>
+                    @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <header class="sticky top-0 z-30 h-[72px] bg-surface-card border-b border-outline shadow-sm">
+        <div class="max-w-[1280px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+            <a href="{{ route('home') }}" class="flex items-center gap-3 min-w-0">
+                <img src="{{ asset('storage/clinic/logo.jpeg') }}" alt="شعار مركز البركة الطبي" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover border border-outline bg-surface-card shrink-0">
+                <div class="min-w-0">
+                    <div class="font-title text-[15px] font-bold text-on-surface leading-tight truncate">مركز البركة الطبي</div>
+                    <div class="font-latin text-[11px] font-bold text-primary truncate" dir="ltr">Al Baraka Medical Center</div>
+                </div>
+            </a>
+
+            <nav aria-label="تصفح الموقع" class="hidden lg:flex items-center gap-1 text-xs font-bold">
+                <a href="{{ route('home') }}#hero" class="px-3 py-2 rounded-md bg-primary-container text-on-primary-container">الرئيسية</a>
+                <a href="{{ route('home') }}#about" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle">عن المركز</a>
+                <a href="{{ route('home') }}#specialties" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle">التخصصات</a>
+                <a href="{{ route('home') }}#doctors" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle">الأطباء</a>
+                <a href="{{ route('home') }}#labs" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle">التحاليل والباقات</a>
+                <a href="{{ route('home') }}#contact" class="px-3 py-2 rounded-md text-on-surface-subtle hover:bg-surface-subtle">تواصل معنا</a>
+            </nav>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="toggleDarkMode()" class="p-2 rounded-md bg-surface-subtle border border-outline text-on-surface hover:border-primary transition-colors" aria-label="تبديل الوضع الليلي">
+                    <span id="theme-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+                </button>
+                <a href="{{ route('home') }}#booking" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold shadow-sm transition-colors">
+                    <span class="material-symbols-outlined text-[18px]" aria-hidden="true">calendar_add_on</span>
+                    <span>احجز الآن</span>
+                </a>
+                <button type="button" onclick="document.getElementById('pub-mobile-menu').classList.toggle('hidden')" class="lg:hidden p-2 rounded-md bg-surface-subtle border border-outline text-on-surface" aria-label="فتح القائمة">
+                    <span class="material-symbols-outlined text-[20px]">menu</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="pub-mobile-menu" class="hidden lg:hidden bg-surface-card border-b border-outline px-4 py-3 flex flex-col gap-1.5 shadow-md text-xs font-bold">
+            <a href="{{ route('home') }}#hero" class="px-3 py-2 rounded-md bg-primary-container text-on-primary-container">الرئيسية</a>
+            <a href="{{ route('home') }}#about" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">عن المركز</a>
+            <a href="{{ route('home') }}#specialties" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">التخصصات</a>
+            <a href="{{ route('home') }}#doctors" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">الأطباء</a>
+            <a href="{{ route('home') }}#labs" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">التحاليل والباقات</a>
+            <a href="{{ route('home') }}#contact" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">تواصل معنا</a>
+        </div>
+    </header>
+
+    <main class="max-w-[1280px] mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-8 sm:gap-12">
+        @yield('content')
+    </main>
+
+    <footer class="bg-secondary text-on-secondary border-t border-outline-strong mt-8">
+        <div class="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <img src="{{ asset('storage/clinic/logo.jpeg') }}" alt="شعار مركز البركة الطبي" class="w-12 h-12 rounded-full object-cover border border-outline bg-surface-card shrink-0">
+                <div>
+                    <div class="font-title text-lg font-bold text-on-secondary">مركز البركة الطبي — فرع فيصل</div>
+                    @if(filled($settings['address'] ?? ''))
+                        <p class="text-sm text-on-secondary-deep">{{ $settings['address'] }}</p>
+                    @endif
+                    @if(filled($settings['phone_booking'] ?? ''))
+                        <div class="mt-1 font-latin text-xs text-on-secondary-deep tabular-nums" dir="ltr">
+                            {{ $settings['phone_booking'] }}
+                        </div>
+                    @endif
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
+                <a href="{{ route('privacy') }}" class="text-on-secondary-deep hover:underline">سياسة الخصوصية</a>
+                <a href="{{ route('home') }}#booking" class="px-4 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary transition-colors">احجز كشفك الآن</a>
+            </div>
+        </div>
+    </footer>
+
+    @livewireScripts
+    @stack('scripts')
+</body>
+</html>

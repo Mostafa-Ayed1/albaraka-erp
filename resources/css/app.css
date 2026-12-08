@@ -1,0 +1,184 @@
+@import "tailwindcss";
+@import "@fontsource/cairo/400.css";
+@import "@fontsource/cairo/500.css";
+@import "@fontsource/cairo/600.css";
+@import "@fontsource/cairo/700.css";
+@import "@fontsource/cairo/800.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/plus-jakarta-sans/800.css";
+@import "material-symbols/outlined.css";
+
+@source "../views/**/*.blade.php";
+@source "../../app/Livewire/**/*.php";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --color-primary: #0E7C7B;
+    --color-on-primary: #FFFFFF;
+    --color-primary-hover: #0A5E5D;
+    --color-secondary: #0B2545;
+    --color-on-secondary: #FFFFFF;
+    --color-secondary-deep: #07172C;
+    --color-on-secondary-deep: #E2E8F0;
+    --color-tertiary: #14B8A6;
+    --color-on-tertiary: #07172C;
+
+    --color-surface: rgb(var(--c-surface));
+    --color-on-surface: rgb(var(--c-on-surface));
+    --color-surface-card: rgb(var(--c-surface-card));
+    --color-on-surface-card: rgb(var(--c-on-surface-card));
+    --color-surface-subtle: rgb(var(--c-surface-subtle));
+    --color-on-surface-subtle: rgb(var(--c-on-surface-subtle));
+    --color-on-surface-muted: rgb(var(--c-on-surface-muted));
+    --color-outline: rgb(var(--c-outline));
+    --color-outline-strong: rgb(var(--c-outline-strong));
+    --color-primary-container: rgb(var(--c-primary-container));
+    --color-on-primary-container: rgb(var(--c-on-primary-container));
+
+    --color-success: #059669;
+    --color-success-container: rgb(var(--c-success-container));
+    --color-on-success-container: rgb(var(--c-on-success-container));
+    --color-warning: #D97706;
+    --color-warning-container: rgb(var(--c-warning-container));
+    --color-on-warning-container: rgb(var(--c-on-warning-container));
+    --color-error: #E11D48;
+    --color-on-error: #FFFFFF;
+    --color-error-container: rgb(var(--c-error-container));
+    --color-on-error-container: rgb(var(--c-on-error-container));
+    --color-info: #0284C7;
+    --color-info-container: rgb(var(--c-info-container));
+    --color-on-info-container: rgb(var(--c-on-info-container));
+
+    --font-headline: "Cairo", sans-serif;
+    --font-title: "Cairo", sans-serif;
+    --font-body: "Cairo", sans-serif;
+    --font-label: "Cairo", sans-serif;
+    --font-latin: "Plus Jakarta Sans", sans-serif;
+
+    --spacing-gutter-xs: 4px;
+    --spacing-gutter-sm: 8px;
+    --spacing-gutter-md: 16px;
+    --spacing-gutter-lg: 20px;
+    --spacing-gutter-xl: 24px;
+
+    --text-headline-lg: 28px;
+    --text-headline-lg--line-height: 36px;
+    --text-headline-lg--font-weight: 800;
+    --text-headline-md: 22px;
+    --text-headline-md--line-height: 30px;
+    --text-headline-md--font-weight: 800;
+    --text-title-lg: 18px;
+    --text-title-lg--line-height: 26px;
+    --text-title-lg--font-weight: 700;
+    --text-title-md: 15px;
+    --text-title-md--line-height: 22px;
+    --text-title-md--font-weight: 700;
+    --text-body-md: 14px;
+    --text-body-md--line-height: 22px;
+    --text-body-md--font-weight: 500;
+    --text-body-sm: 13px;
+    --text-body-sm--line-height: 20px;
+    --text-body-sm--font-weight: 500;
+    --text-label-lg: 13px;
+    --text-label-lg--line-height: 18px;
+    --text-label-lg--font-weight: 700;
+    --text-label-md: 12px;
+    --text-label-md--line-height: 16px;
+    --text-label-md--font-weight: 700;
+    --text-label-sm: 11px;
+    --text-label-sm--line-height: 16px;
+    --text-label-sm--font-weight: 700;
+    --text-latin-lg: 22px;
+    --text-latin-lg--line-height: 28px;
+    --text-latin-lg--font-weight: 800;
+    --text-latin-md: 13px;
+    --text-latin-md--line-height: 18px;
+    --text-latin-md--font-weight: 700;
+    --text-latin-sm: 11px;
+    --text-latin-sm--line-height: 16px;
+    --text-latin-sm--font-weight: 700;
+
+    --radius-sm: 6px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+}
+
+:root {
+    color-scheme: light;
+    --c-surface: 241 245 249;
+    --c-on-surface: 11 37 69;
+    --c-surface-card: 255 255 255;
+    --c-on-surface-card: 11 37 69;
+    --c-surface-subtle: 244 247 250;
+    --c-on-surface-subtle: 51 65 85;
+    --c-on-surface-muted: 91 107 130;
+    --c-outline: 226 232 240;
+    --c-outline-strong: 203 213 225;
+    --c-primary-container: 230 244 243;
+    --c-on-primary-container: 10 94 93;
+    --c-success-container: 236 253 245;
+    --c-on-success-container: 6 95 70;
+    --c-warning-container: 255 251 235;
+    --c-on-warning-container: 146 64 14;
+    --c-error-container: 255 241 242;
+    --c-on-error-container: 159 18 57;
+    --c-info-container: 240 249 255;
+    --c-on-info-container: 7 89 133;
+}
+
+html.dark {
+    color-scheme: dark;
+    --c-surface: 11 18 32;
+    --c-on-surface: 241 245 249;
+    --c-surface-card: 17 28 48;
+    --c-on-surface-card: 241 245 249;
+    --c-surface-subtle: 24 38 64;
+    --c-on-surface-subtle: 203 213 225;
+    --c-on-surface-muted: 148 163 184;
+    --c-outline: 30 48 80;
+    --c-outline-strong: 51 65 85;
+    --c-primary-container: 19 78 74;
+    --c-on-primary-container: 153 246 228;
+    --c-success-container: 6 78 59;
+    --c-on-success-container: 167 243 208;
+    --c-warning-container: 69 26 3;
+    --c-on-warning-container: 253 230 138;
+    --c-error-container: 76 5 25;
+    --c-on-error-container: 254 205 211;
+    --c-info-container: 12 74 110;
+    --c-on-info-container: 186 230 253;
+}
+
+html.dark .text-primary { color: #2DD4BF; }
+html.dark #contact svg rect[fill="#F1F5F9"] { fill: #0F172A; }
+html.dark #contact svg rect[fill="#E2E8F0"] { fill: #1E293B; }
+html.dark #contact svg rect[fill="#FFFFFF"] { fill: #334155; }
+html.dark #contact svg line[stroke="#CBD5E1"] { stroke: #64748B; }
+html.dark #contact svg text[fill="#475569"] { fill: #E2E8F0; }
+html.dark #contact svg rect[fill="#CCFBF1"] { fill: #134E4A; stroke: #2DD4BF; }
+html.dark #contact svg text[fill="#0B2545"] { fill: #99F6E4; }
+
+.material-symbols-outlined {
+    font-family: "Material Symbols Outlined";
+    font-weight: normal;
+    font-style: normal;
+    font-feature-settings: "liga";
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+    -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
