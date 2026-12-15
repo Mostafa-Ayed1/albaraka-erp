@@ -28,6 +28,10 @@ class RolesSeeder extends Seeder
         'settings.manage',
         'users.manage',
         'activity_log.view',
+        'employees.manage',
+        'payroll.view',
+        'payroll.manage',
+        'payroll.settle',
     ];
 
     public const RECEPTION_PERMISSIONS = [
