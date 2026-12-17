@@ -50,15 +50,15 @@ class CreateAppointment extends CreateRecord
                             ->columnSpanFull(),
 
                         Select::make('specialty_id')
-                            ->label('التخصص')
+                            ->label('التخصص (اختياري للتصفية)')
                             ->options(fn (): array => Specialty::query()
                                 ->where('is_active', true)
                                 ->whereHas('availableDoctors')
                                 ->orderBy('sort_order')
                                 ->pluck('name', 'id')
                                 ->all())
-                            ->visible(fn (Get $get): bool => $get('type') === AppointmentType::Clinic->value)
-                            ->required(fn (Get $get): bool => $get('type') === AppointmentType::Clinic->value)
+                            ->searchable()
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Clinic->value)
                             ->live()
                             ->afterStateUpdated(function (Set $set): void {
                                 $set('doctor_id', null);
@@ -69,20 +69,33 @@ class CreateAppointment extends CreateRecord
                             ->label('الطبيب')
                             ->options(function (Get $get): array {
                                 $specialtyId = $get('specialty_id');
-                                if (! $specialtyId) {
-                                    return [];
-                                }
 
                                 return Doctor::query()
-                                    ->where('specialty_id', $specialtyId)
+                                    ->with('specialty')
                                     ->where('is_available', true)
-                                    ->pluck('name', 'id')
+                                    ->when($specialtyId, fn ($q) => $q->where('specialty_id', $specialtyId))
+                                    ->orderBy('name')
+                                    ->get()
+                                    ->mapWithKeys(fn (Doctor $doc): array => [
+                                        $doc->id => $specialtyId
+                                            ? "{$doc->name} (" . Money::format($doc->fee_piasters) . ')'
+                                            : "{$doc->name} — {$doc->specialty?->name} (" . Money::format($doc->fee_piasters) . ')',
+                                    ])
                                     ->all();
                             })
-                            ->visible(fn (Get $get): bool => $get('type') === AppointmentType::Clinic->value)
-                            ->required(fn (Get $get): bool => $get('type') === AppointmentType::Clinic->value)
+                            ->searchable()
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Clinic->value)
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Clinic->value)
                             ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('slot_time', null)),
+                            ->afterStateUpdated(function (Set $set, ?string $state): void {
+                                $set('slot_time', null);
+                                if ($state) {
+                                    $specId = Doctor::query()->whereKey($state)->value('specialty_id');
+                                    if ($specId) {
+                                        $set('specialty_id', $specId);
+                                    }
+                                }
+                            }),
 
                         CheckboxList::make('service_ids')
                             ->label('التحاليل والباقات')
@@ -93,8 +106,8 @@ class CreateAppointment extends CreateRecord
                                     $s->id => "{$s->name} (" . Money::format($s->price_piasters) . ')',
                                 ])
                                 ->all())
-                            ->visible(fn (Get $get): bool => in_array($get('type'), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
-                            ->required(fn (Get $get): bool => in_array($get('type'), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
+                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
                             ->live()
                             ->columnSpanFull(),
 
@@ -110,7 +123,7 @@ class CreateAppointment extends CreateRecord
                         Select::make('slot_time')
                             ->label('الموعد')
                             ->options(function (Get $get): array {
-                                if ($get('type') === AppointmentType::Clinic->value) {
+                                if ($this->typeValue($get) === AppointmentType::Clinic->value) {
                                     $doctorId = $get('doctor_id');
                                     $date = $get('appointment_date');
                                     if (! $doctorId || ! $date) {
@@ -138,7 +151,7 @@ class CreateAppointment extends CreateRecord
                                 ];
                             })
                             ->disableOptionWhen(function (string $value, Get $get): bool {
-                                if ($get('type') !== AppointmentType::Clinic->value) {
+                                if ($this->typeValue($get) !== AppointmentType::Clinic->value) {
                                     return false;
                                 }
                                 $doctorId = $get('doctor_id');
@@ -178,8 +191,8 @@ class CreateAppointment extends CreateRecord
                             ]),
                         TextInput::make('address')
                             ->label('العنوان (للسحب المنزلي)')
-                            ->visible(fn (Get $get): bool => $get('type') === AppointmentType::Home->value)
-                            ->required(fn (Get $get): bool => $get('type') === AppointmentType::Home->value)
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Home->value)
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Home->value)
                             ->columnSpanFull(),
                         Textarea::make('notes')
                             ->label('ملاحظات')
@@ -282,7 +295,9 @@ class CreateAppointment extends CreateRecord
 
     protected function calculateTotalPiasters(Get $get): int
     {
-        if ($get('type') === AppointmentType::Clinic->value) {
+        $type = $this->typeValue($get);
+
+        if ($type === AppointmentType::Clinic->value) {
             $doctorId = $get('doctor_id');
 
             return $doctorId ? (int) (Doctor::query()->whereKey($doctorId)->value('fee_piasters') ?? 0) : 0;
@@ -293,10 +308,17 @@ class CreateAppointment extends CreateRecord
             ? 0
             : (int) Service::query()->whereIn('id', $serviceIds)->sum('price_piasters');
 
-        if ($get('type') === AppointmentType::Home->value) {
+        if ($type === AppointmentType::Home->value) {
             $sum += max(0, Setting::getInt('home_visit_fee_piasters', 0));
         }
 
         return $sum;
+    }
+
+    protected function typeValue(Get $get): ?string
+    {
+        $type = $get('type');
+
+        return $type instanceof AppointmentType ? $type->value : $type;
     }
 }
