@@ -8,6 +8,7 @@ use Filament\Support\Contracts\HasLabel;
 enum ItemType: string implements HasLabel, HasColor
 {
     case Consultation = 'consultation';
+    case Prosthetic = 'prosthetic';
     case Package = 'package';
     case Lab = 'lab';
 
@@ -15,6 +16,7 @@ enum ItemType: string implements HasLabel, HasColor
     {
         return match ($this) {
             self::Consultation => 'كشف',
+            self::Prosthetic => 'تركيبة أسنان',
             self::Package => 'باقة',
             self::Lab => 'تحليل',
         };
@@ -24,6 +26,7 @@ enum ItemType: string implements HasLabel, HasColor
     {
         return match ($this) {
             self::Consultation => 'primary',
+            self::Prosthetic => 'warning',
             self::Package => 'info',
             self::Lab => 'gray',
         };

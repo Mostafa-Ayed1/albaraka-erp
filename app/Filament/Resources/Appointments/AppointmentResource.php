@@ -98,6 +98,32 @@ class AppointmentResource extends Resource
                             ->label('المتبقي')
                             ->formatStateUsing(fn (int $state): string => Money::format($state))
                             ->color(fn (int $state): string => $state > 0 ? 'danger' : 'success'),
+                        TextEntry::make('dentalLab.name')
+                            ->label('شركة التركيبات')
+                            ->visible(fn (Appointment $record): bool => $record->dental_lab_id !== null),
+                        TextEntry::make('prosthetic_description')
+                            ->label('وصف التركيبة')
+                            ->visible(fn (Appointment $record): bool => filled($record->prosthetic_description)),
+                        TextEntry::make('prosthetic_cost_piasters')
+                            ->label('سعر التركيبة')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->visible(fn (Appointment $record): bool => $record->prosthetic_cost_piasters > 0),
+                        TextEntry::make('consultation_doctor_share_piasters')
+                            ->label('نصيب الطبيب من الكشف')
+                            ->formatStateUsing(fn (int $state, Appointment $record): string => Money::format($state) . ($record->consultation_commission_percent ? " ({$record->consultation_commission_percent}%)" : ''))
+                            ->visible(fn (Appointment $record): bool => $record->consultation_fee_piasters > 0),
+                        TextEntry::make('consultation_center_share_piasters')
+                            ->label('نصيب المركز من الكشف')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->visible(fn (Appointment $record): bool => $record->consultation_fee_piasters > 0),
+                        TextEntry::make('doctor_share_piasters')
+                            ->label('إجمالي نصيب الطبيب')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->visible(fn (Appointment $record): bool => $record->doctor_share_piasters > 0 || $record->doctor_commission_percent !== null),
+                        TextEntry::make('center_share_piasters')
+                            ->label('إجمالي نصيب المركز')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->visible(fn (Appointment $record): bool => $record->center_share_piasters > 0 || $record->doctor_commission_percent !== null),
                         TextEntry::make('cancel_reason')
                             ->label('سبب الإلغاء')
                             ->visible(fn (Appointment $record): bool => filled($record->cancel_reason))

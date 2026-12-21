@@ -32,6 +32,12 @@ class RolesSeeder extends Seeder
         'payroll.view',
         'payroll.manage',
         'payroll.settle',
+        'dental_labs.view',
+        'dental_labs.manage',
+        'dental_labs.pay',
+        'appointments.manage_prosthetics',
+        'expenses.manage',
+        'reports.view',
     ];
 
     public const RECEPTION_PERMISSIONS = [

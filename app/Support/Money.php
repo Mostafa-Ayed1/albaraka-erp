@@ -45,4 +45,36 @@ final class Money
 
         return sprintf('%s%s.%02d ج.م', $sign, $formattedWhole, $rem);
     }
+
+    /**
+     * Build EGP dropdown options from $min to $max in $step increments.
+     *
+     * @return array<string, string>
+     */
+    public static function egpSelectOptions(
+        bool $allowZero = false,
+        ?int $extraPiasters = null,
+        int $min = 10,
+        int $max = 5000,
+        int $step = 10,
+    ): array {
+        $options = [];
+
+        if ($allowZero) {
+            $options['0'] = '0 ج.م';
+        }
+
+        for ($value = $min; $value <= $max; $value += $step) {
+            $options[(string) $value] = number_format($value) . ' ج.م';
+        }
+
+        if ($extraPiasters !== null && $extraPiasters >= 0) {
+            $extraKey = self::toEgpInput($extraPiasters);
+            if (! isset($options[$extraKey])) {
+                $options[$extraKey] = self::format($extraPiasters);
+            }
+        }
+
+        return $options;
+    }
 }

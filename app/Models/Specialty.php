@@ -18,6 +18,7 @@ class Specialty extends Model
         'icon',
         'description',
         'fee_range_label',
+        'default_commission_percent',
         'is_active',
         'sort_order',
     ];
@@ -25,6 +26,7 @@ class Specialty extends Model
     protected function casts(): array
     {
         return [
+            'default_commission_percent' => 'integer',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];

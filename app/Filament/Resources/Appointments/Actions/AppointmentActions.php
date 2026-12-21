@@ -3,10 +3,15 @@
 namespace App\Filament\Resources\Appointments\Actions;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\AppointmentType;
+use App\Enums\PartnerKind;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Models\Appointment;
+use App\Models\DentalLab;
+use App\Models\Doctor;
 use App\Services\BookingService;
+use App\Services\DentalLabService;
 use App\Services\PaymentService;
 use App\Support\Money;
 use App\Support\SlotFormatter;
@@ -89,13 +94,15 @@ class AppointmentActions
                                 ->live()
                                 ->afterStateUpdated(fn (Set $set, ?string $state) => $state === 'full' ? $set('amount_egp', $remainingEgp) : null),
 
-                            TextInput::make('amount_egp')
+                            Select::make('amount_egp')
                                 ->label('المبلغ المدفوع (ج.م)')
-                                ->numeric()
-                                ->suffix('ج.م')
-                                ->live(onBlur: true)
+                                ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $remaining))
+                                ->searchable()
+                                ->optionsLimit(1000)
+                                ->live()
                                 ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true))
-                                ->readOnly(fn (Get $get): bool => $get('payment_choice') === 'full')
+                                ->disabled(fn (Get $get): bool => $get('payment_choice') === 'full')
+                                ->dehydrated()
                                 ->required(fn (Get $get): bool => $get('payment_choice') === 'partial')
                                 ->rules([
                                     fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get, $remaining): void {
@@ -243,11 +250,12 @@ class AppointmentActions
                 Placeholder::make('remaining_info')
                     ->label('المتبقي على الحجز')
                     ->content(Money::format($record->remaining_piasters)),
-                TextInput::make('amount_egp')
+                Select::make('amount_egp')
                     ->label('المبلغ (ج.م)')
-                    ->numeric()
+                    ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->remaining_piasters))
+                    ->searchable()
+                    ->optionsLimit(1000)
                     ->required()
-                    ->suffix('ج.م')
                     ->default(Money::toEgpInput($record->remaining_piasters))
                     ->rules([
                         fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($record): void {
@@ -447,13 +455,14 @@ class AppointmentActions
                     $fields[] = Placeholder::make('paid_notice')
                         ->label('المبلغ المدفوع')
                         ->content(Money::format($record->paid_piasters));
-                    $fields[] = TextInput::make('refund_amount_egp')
+                    $fields[] = Select::make('refund_amount_egp')
                         ->label('مبلغ الاسترداد (ج.م)')
-                        ->numeric()
+                        ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->paid_piasters))
+                        ->searchable()
+                        ->optionsLimit(1000)
                         ->required()
                         ->default(Money::toEgpInput($record->paid_piasters))
-                        ->suffix('ج.م')
-                        ->live(onBlur: true)
+                        ->live()
                         ->rules([
                             fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($record): void {
                                 $piasters = Money::toPiasters($value);
@@ -527,5 +536,358 @@ class AppointmentActions
             ->color('gray')
             ->icon('heroicon-o-chat-bubble-left-ellipsis')
             ->url(fn (Appointment $record): string => app(BookingService::class)->whatsappUrl($record), shouldOpenInNewTab: true);
+    }
+
+    public static function dentalSettlement(): Action
+    {
+        return Action::make('dental_settlement')
+            ->label('تركيبة / حساب الأسنان')
+            ->color('warning')
+            ->icon('heroicon-o-calculator')
+            ->visible(fn (Appointment $record): bool => $record->doctor_id !== null
+                && $record->status !== AppointmentStatus::Cancelled
+                && (auth()->user()?->can('appointments.manage_prosthetics') ?? false))
+            ->modalHeading(fn (Appointment $record): string => "حساب الأسنان والتركيبات — {$record->booking_code}")
+            ->modalWidth('xl')
+            ->modalSubmitActionLabel('حفظ وتحديث الحساب')
+            ->modalCancelActionLabel('رجوع')
+            ->schema(function (Appointment $record): array {
+                $record->loadMissing(['doctor.specialty']);
+                $isStandaloneProsthetic = $record->type === AppointmentType::Prosthetic;
+                $defaultConsultFee = $isStandaloneProsthetic
+                    ? 0
+                    : ($record->consultation_fee_piasters > 0
+                        ? $record->consultation_fee_piasters
+                        : ($record->doctor?->fee_piasters ?? 0));
+                $defaultConsultPercent = $isStandaloneProsthetic
+                    ? 0
+                    : ($record->consultation_commission_percent
+                        ?? ($record->doctor?->effectiveCommissionPercent() ?? 0));
+                $defaultServicePrice = max(0, $record->total_piasters - $defaultConsultFee);
+
+                return [
+                    Section::make('1. الكشف (تلقائي من بيانات الطبيب)')
+                        ->columns(2)
+                        ->schema([
+                            Placeholder::make('auto_consultation_fee')
+                                ->label('سعر الكشف')
+                                ->content(Money::format($defaultConsultFee)),
+                            Placeholder::make('auto_consultation_percent')
+                                ->label('نسبة الطبيب من الكشف')
+                                ->content("{$defaultConsultPercent}%"),
+                        ]),
+                    Section::make('2. التركيبة (50% / 50% للمكسب)')
+                        ->columns(2)
+                        ->schema([
+                            Select::make('service_price_egp')
+                                ->label('ثمن التركيبة للمريض (ج.م)')
+                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
+                                ->searchable()
+                                ->optionsLimit(1000)
+                                ->required()
+                                ->default($defaultServicePrice > 0 ? Money::toEgpInput($defaultServicePrice) : null)
+                                ->live()
+                                ->helperText('يُضاف تلقائياً فوق سعر الكشف لحساب إجمالي الفاتورة.'),
+                            Select::make('dental_lab_id')
+                                ->label('شركة التركيبات')
+                                ->options(fn (): array => DentalLab::query()
+                                    ->where('is_active', true)
+                                    ->where('kind', PartnerKind::Prosthetic->value)
+                                    ->orderBy('name')
+                                    ->pluck('name', 'id')
+                                    ->all())
+                                ->searchable()
+                                ->preload()
+                                ->default($record->dental_lab_id)
+                                ->live()
+                                ->required(fn (Get $get): bool => Money::toPiasters($get('prosthetic_cost_egp')) > 0),
+                            Select::make('prosthetic_cost_egp')
+                                ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
+                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
+                                ->searchable()
+                                ->optionsLimit(1000)
+                                ->default(Money::toEgpInput($record->prosthetic_cost_piasters))
+                                ->live()
+                                ->helperText('يُخصم أولاً ويُضاف تراكمياً لحساب الشركة.'),
+                            TextInput::make('prosthetic_description')
+                                ->label('نوع / وصف التركيبة')
+                                ->placeholder('طربوش زيركون / تركيبة بورسلين...')
+                                ->default($record->prosthetic_description)
+                                ->maxLength(255),
+                        ]),
+                    Section::make('التقسيم التلقائي (الكشف أولاً ثم صافي التركيبة 50% / 50%)')
+                        ->schema([
+                            Placeholder::make('split_preview')
+                                ->label('')
+                                ->content(function (Get $get) use ($defaultConsultFee, $defaultConsultPercent): HtmlString {
+                                    $servicePrice = max(0, Money::toPiasters($get('service_price_egp')));
+                                    $total = $defaultConsultFee + $servicePrice;
+                                    $prosthetic = max(0, Money::toPiasters($get('prosthetic_cost_egp')));
+
+                                    $cDoc = ($defaultConsultFee > 0 && $defaultConsultPercent > 0)
+                                        ? intdiv(($defaultConsultFee * $defaultConsultPercent) + 50, 100)
+                                        : 0;
+                                    $cCenter = $defaultConsultFee - $cDoc;
+
+                                    $procNet = max(0, $servicePrice - $prosthetic);
+                                    $pDoc = intdiv(($procNet * 50) + 50, 100);
+                                    $pCenter = $procNet - $pDoc;
+
+                                    return new HtmlString(sprintf(
+                                        '<div class="space-y-1 text-sm">
+                                            <div>إجمالي الفاتورة التلقائي (كشف + تركيبة): <strong>%s</strong></div>
+                                            <div>1) الكشف (<strong>%s</strong>): دكتور (%d%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
+                                            <div>2) صافي التركيبة (<strong>%s</strong> − <strong>%s</strong> = <strong>%s</strong>): دكتور (50%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
+                                            <div class="pt-1 border-t">الإجمالي الكلي: نصيب الطبيب <strong class="text-primary">%s</strong> · نصيب المركز <strong class="text-success">%s</strong></div>
+                                        </div>',
+                                        e(Money::format($total)),
+                                        e(Money::format($defaultConsultFee)),
+                                        $defaultConsultPercent,
+                                        e(Money::format($cDoc)),
+                                        e(Money::format($cCenter)),
+                                        e(Money::format($servicePrice)),
+                                        e(Money::format($prosthetic)),
+                                        e(Money::format($procNet)),
+                                        e(Money::format($pDoc)),
+                                        e(Money::format($pCenter)),
+                                        e(Money::format($cDoc + $pDoc)),
+                                        e(Money::format($cCenter + $pCenter)),
+                                    ));
+                                }),
+                        ]),
+                ];
+            })
+            ->action(function (Appointment $record, array $data, Action $action): void {
+                $record->loadMissing(['doctor.specialty']);
+                $isStandaloneProsthetic = $record->type === AppointmentType::Prosthetic;
+                $consultFee = $isStandaloneProsthetic
+                    ? 0
+                    : ($record->consultation_fee_piasters > 0
+                        ? $record->consultation_fee_piasters
+                        : ($record->doctor?->fee_piasters ?? 0));
+                $consultPercent = $isStandaloneProsthetic
+                    ? 0
+                    : ($record->consultation_commission_percent
+                        ?? ($record->doctor?->effectiveCommissionPercent() ?? 0));
+                $servicePrice = Money::toPiasters($data['service_price_egp'] ?? 0);
+
+                $lab = filled($data['dental_lab_id'] ?? null)
+                    ? DentalLab::query()->find($data['dental_lab_id'])
+                    : null;
+
+                try {
+                    app(DentalLabService::class)->applyDentalSettlement(
+                        $record,
+                        $consultFee + $servicePrice,
+                        $lab,
+                        Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
+                        $data['prosthetic_description'] ?? null,
+                        auth()->user(),
+                        $consultFee,
+                        $consultPercent,
+                    );
+                } catch (ValidationException $e) {
+                    Notification::make()
+                        ->title(collect($e->errors())->flatten()->first() ?? 'تعذر حفظ التسوية')
+                        ->danger()
+                        ->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('تم حفظ حساب الأسنان وإضافة التركيبة لحساب الشركة')
+                    ->success()
+                    ->send();
+            });
+    }
+
+    public static function labSettlement(): Action
+    {
+        return Action::make('lab_settlement')
+            ->label('حساب المعمل (25% / 75%)')
+            ->color('info')
+            ->icon('heroicon-o-beaker')
+            ->visible(fn (Appointment $record): bool => $record->status !== AppointmentStatus::Cancelled
+                && (auth()->user()?->can('appointments.manage_prosthetics') ?? false))
+            ->modalHeading(fn (Appointment $record): string => "حساب المعمل (داخلي / خارجي) — {$record->booking_code}")
+            ->modalWidth('xl')
+            ->modalSubmitActionLabel('حفظ وتحديث الحساب')
+            ->modalCancelActionLabel('رجوع')
+            ->schema(function (Appointment $record): array {
+                $record->loadMissing(['doctor.specialty']);
+                $isClinic = $record->type === AppointmentType::Clinic && $record->doctor_id !== null;
+                $defaultConsultFee = $isClinic
+                    ? ($record->consultation_fee_piasters > 0 ? $record->consultation_fee_piasters : ($record->doctor?->fee_piasters ?? 0))
+                    : 0;
+                $defaultConsultPercent = $isClinic
+                    ? ($record->consultation_commission_percent ?? ($record->doctor?->effectiveCommissionPercent() ?? 0))
+                    : 0;
+                $defaultServicePrice = max(0, $record->total_piasters - $defaultConsultFee);
+
+                return [
+                    Section::make('1. الكشف (تلقائي من بيانات الطبيب)')
+                        ->columns(2)
+                        ->visible(fn (): bool => $isClinic)
+                        ->schema([
+                            Placeholder::make('auto_lab_consultation_fee')
+                                ->label('سعر الكشف')
+                                ->content(Money::format($defaultConsultFee)),
+                            Placeholder::make('auto_lab_consultation_percent')
+                                ->label('نسبة الطبيب من الكشف')
+                                ->content("{$defaultConsultPercent}%"),
+                        ]),
+                    Section::make('2. نوع المعمل وثمن التحليل (25% / 75%)')
+                        ->columns(2)
+                        ->schema([
+                            Radio::make('lab_mode')
+                                ->label('نوع المعمل')
+                                ->options([
+                                    'internal' => 'معمل داخلي (25% للدكتور / 75% للمركز)',
+                                    'external' => 'معمل خارجي (خصم التحليل الخارجي أولاً ثم 25% / 75%)',
+                                ])
+                                ->default($record->lab_mode ?? 'internal')
+                                ->required()
+                                ->live()
+                                ->columnSpanFull(),
+                            Select::make('service_price_egp')
+                                ->label('ثمن التحليل للمريض (ج.م)')
+                                ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
+                                ->searchable()
+                                ->optionsLimit(1000)
+                                ->required()
+                                ->default($defaultServicePrice > 0 ? Money::toEgpInput($defaultServicePrice) : null)
+                                ->live()
+                                ->helperText($isClinic ? 'يُضاف تلقائياً فوق سعر الكشف.' : null),
+                            Select::make('doctor_id')
+                                ->label('الطبيب المحوِّل / المشارك (اختياري)')
+                                ->options(fn (): array => Doctor::query()->where('is_available', true)->orderBy('name')->pluck('name', 'id')->all())
+                                ->searchable()
+                                ->preload()
+                                ->default($record->doctor_id)
+                                ->visible(fn (): bool => $record->doctor_id === null),
+                            Select::make('dental_lab_id')
+                                ->label('المعمل الخارجي')
+                                ->options(fn (): array => DentalLab::query()
+                                    ->where('is_active', true)
+                                    ->where('kind', PartnerKind::ExternalLab->value)
+                                    ->orderBy('name')
+                                    ->pluck('name', 'id')
+                                    ->all())
+                                ->searchable()
+                                ->preload()
+                                ->default($record->dental_lab_id)
+                                ->visible(fn (Get $get): bool => $get('lab_mode') === 'external')
+                                ->required(fn (Get $get): bool => $get('lab_mode') === 'external' && Money::toPiasters($get('external_cost_egp')) > 0),
+                            Select::make('external_cost_egp')
+                                ->label('تكلفة التحليل من المعمل الخارجي (ج.م)')
+                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
+                                ->searchable()
+                                ->optionsLimit(1000)
+                                ->default(Money::toEgpInput($record->prosthetic_cost_piasters))
+                                ->live()
+                                ->visible(fn (Get $get): bool => $get('lab_mode') === 'external')
+                                ->required(fn (Get $get): bool => $get('lab_mode') === 'external'),
+                            TextInput::make('description')
+                                ->label('وصف التحليل (اختياري)')
+                                ->default($record->prosthetic_description)
+                                ->maxLength(255)
+                                ->columnSpanFull(),
+                        ]),
+                    Section::make('التقسيم التلقائي (الكشف أولاً ثم المعمل 25% / 75%)')
+                        ->schema([
+                            Placeholder::make('lab_split_preview')
+                                ->label('')
+                                ->content(function (Get $get) use ($defaultConsultFee, $defaultConsultPercent): HtmlString {
+                                    $servicePrice = max(0, Money::toPiasters($get('service_price_egp')));
+                                    $total = $defaultConsultFee + $servicePrice;
+                                    $isExternal = $get('lab_mode') === 'external';
+                                    $extCost = $isExternal ? max(0, Money::toPiasters($get('external_cost_egp'))) : 0;
+
+                                    $cDoc = ($defaultConsultFee > 0 && $defaultConsultPercent > 0)
+                                        ? intdiv(($defaultConsultFee * $defaultConsultPercent) + 50, 100)
+                                        : 0;
+                                    $cCenter = $defaultConsultFee - $cDoc;
+
+                                    $labNet = max(0, $servicePrice - $extCost);
+                                    $lDoc = intdiv(($labNet * 25) + 50, 100);
+                                    $lCenter = $labNet - $lDoc;
+
+                                    $extLine = $isExternal
+                                        ? sprintf(' · تكلفة المعمل الخارجي: <strong class="text-warning">- %s</strong>', e(Money::format($extCost)))
+                                        : '';
+
+                                    return new HtmlString(sprintf(
+                                        '<div class="space-y-1 text-sm">
+                                            <div>إجمالي الفاتورة التلقائي: <strong>%s</strong></div>
+                                            <div>1) الكشف (<strong>%s</strong>): دكتور (%d%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
+                                            <div>2) صافي المعمل (<strong>%s</strong>%s = <strong>%s</strong>): دكتور (25%%) <strong>%s</strong> · مركز (75%%) <strong>%s</strong></div>
+                                            <div class="pt-1 border-t">الإجمالي الكلي: نصيب الطبيب <strong class="text-primary">%s</strong> · نصيب المركز <strong class="text-success">%s</strong></div>
+                                        </div>',
+                                        e(Money::format($total)),
+                                        e(Money::format($defaultConsultFee)),
+                                        $defaultConsultPercent,
+                                        e(Money::format($cDoc)),
+                                        e(Money::format($cCenter)),
+                                        e(Money::format($servicePrice)),
+                                        $extLine,
+                                        e(Money::format($labNet)),
+                                        e(Money::format($lDoc)),
+                                        e(Money::format($lCenter)),
+                                        e(Money::format($cDoc + $lDoc)),
+                                        e(Money::format($cCenter + $lCenter)),
+                                    ));
+                                }),
+                        ]),
+                ];
+            })
+            ->action(function (Appointment $record, array $data, Action $action): void {
+                $record->loadMissing(['doctor.specialty']);
+                $isClinic = $record->type === AppointmentType::Clinic && $record->doctor_id !== null;
+                $consultFee = $isClinic
+                    ? ($record->consultation_fee_piasters > 0 ? $record->consultation_fee_piasters : ($record->doctor?->fee_piasters ?? 0))
+                    : 0;
+                $consultPercent = $isClinic
+                    ? ($record->consultation_commission_percent ?? ($record->doctor?->effectiveCommissionPercent() ?? 0))
+                    : 0;
+                $servicePrice = Money::toPiasters($data['service_price_egp'] ?? 0);
+
+                $lab = ($data['lab_mode'] ?? 'internal') === 'external' && filled($data['dental_lab_id'] ?? null)
+                    ? DentalLab::query()->find($data['dental_lab_id'])
+                    : null;
+
+                $doctor = filled($data['doctor_id'] ?? null)
+                    ? Doctor::query()->find($data['doctor_id'])
+                    : null;
+
+                try {
+                    app(DentalLabService::class)->applyLabSettlement(
+                        $record,
+                        $consultFee + $servicePrice,
+                        $data['lab_mode'] ?? 'internal',
+                        $lab,
+                        Money::toPiasters($data['external_cost_egp'] ?? 0),
+                        $data['description'] ?? null,
+                        $doctor,
+                        auth()->user(),
+                        $consultFee,
+                        $consultPercent,
+                    );
+                } catch (ValidationException $e) {
+                    Notification::make()
+                        ->title(collect($e->errors())->flatten()->first() ?? 'تعذر حفظ حساب المعمل')
+                        ->danger()
+                        ->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('تم حفظ حساب المعمل وتحديث الأرصدة')
+                    ->success()
+                    ->send();
+            });
     }
 }

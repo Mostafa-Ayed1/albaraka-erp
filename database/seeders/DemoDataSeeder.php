@@ -22,7 +22,7 @@ class DemoDataSeeder extends Seeder
             ['name' => 'طب الأطفال وحديثي الولادة', 'slug' => 'pediatrics', 'icon' => 'child_care', 'description' => 'متابعة نمو الأطفال والتطعيمات وعلاج أمراض الطفولة (بيانات تجريبية).', 'sort_order' => 2],
             ['name' => 'النساء والتوليد', 'slug' => 'obgyn', 'icon' => 'pregnant_woman', 'description' => 'متابعة الحمل والولادة وصحة المرأة (بيانات تجريبية).', 'sort_order' => 3],
             ['name' => 'العظام والمفاصل', 'slug' => 'orthopedics', 'icon' => 'orthopedics', 'description' => 'علاج آلام المفاصل والعمود الفقري وإصابات الملاعب (بيانات تجريبية).', 'sort_order' => 4],
-            ['name' => 'الأسنان وتجميل الأسنان', 'slug' => 'dentistry', 'icon' => 'dentistry', 'description' => 'حشو وعلاج الجذور وتنظيف وتجميل الأسنان (بيانات تجريبية).', 'sort_order' => 5],
+            ['name' => 'الأسنان وتجميل الأسنان', 'slug' => 'dentistry', 'icon' => 'dentistry', 'description' => 'حشو وعلاج الجذور وتنظيف وتجميل الأسنان (بيانات تجريبية).', 'default_commission_percent' => 50, 'sort_order' => 5],
             ['name' => 'الجلدية والتجميل', 'slug' => 'dermatology', 'icon' => 'dermatology', 'description' => 'علاج الأمراض الجلدية والشعر والعناية بالبشرة (بيانات تجريبية).', 'sort_order' => 6],
         ];
 

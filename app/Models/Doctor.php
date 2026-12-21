@@ -94,6 +94,11 @@ class Doctor extends Model
         return Money::format($this->fee_piasters);
     }
 
+    public function effectiveCommissionPercent(): ?int
+    {
+        return $this->commission_percent ?? $this->specialty?->default_commission_percent;
+    }
+
     public function initials(): string
     {
         $clean = preg_replace('/^(د\.|أ\.د\.|دكتور|أستاذ دكتور)\s*/u', '', trim($this->name)) ?? $this->name;

@@ -35,6 +35,14 @@ class SpecialtyForm
                     ->label('نطاق سعر الكشف (اختياري)')
                     ->placeholder('مثال: 250 – 400 ج.م')
                     ->maxLength(80),
+                TextInput::make('default_commission_percent')
+                    ->label('نسبة الطبيب الافتراضية (%) — اختياري')
+                    ->numeric()
+                    ->nullable()
+                    ->minValue(0)
+                    ->maxValue(100)
+                    ->suffix('%')
+                    ->helperText('مثال: 50 لتخصص الأسنان (50% للطبيب و 50% للمركز بعد خصم التركيبة)'),
                 TextInput::make('sort_order')
                     ->label('الترتيب')
                     ->required()

@@ -8,6 +8,7 @@ use Filament\Support\Contracts\HasLabel;
 enum AppointmentType: string implements HasLabel, HasColor
 {
     case Clinic = 'clinic';
+    case Prosthetic = 'prosthetic';
     case Lab = 'lab';
     case Home = 'home';
 
@@ -15,6 +16,7 @@ enum AppointmentType: string implements HasLabel, HasColor
     {
         return match ($this) {
             self::Clinic => 'عيادة',
+            self::Prosthetic => 'تركيبة أسنان',
             self::Lab => 'معمل',
             self::Home => 'سحب منزلي',
         };
@@ -24,8 +26,9 @@ enum AppointmentType: string implements HasLabel, HasColor
     {
         return match ($this) {
             self::Clinic => 'primary',
+            self::Prosthetic => 'warning',
             self::Lab => 'info',
-            self::Home => 'warning',
+            self::Home => 'gray',
         };
     }
 }

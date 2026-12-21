@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Services\FinancialReportService;
+use BackedEnum;
+use Carbon\Carbon;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use UnitEnum;
+
+class FinancialReportPage extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBarSquare;
+
+    protected static string|UnitEnum|null $navigationGroup = 'المالية والتقارير';
+
+    protected static ?string $navigationLabel = 'التقارير المالية';
+
+    protected static ?string $title = 'التقارير المالية الشاملة';
+
+    protected static ?int $navigationSort = 2;
+
+    protected string $view = 'filament.pages.financial-report';
+
+    public string $preset = 'month';
+
+    public string $fromDate = '';
+
+    public string $toDate = '';
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->can('reports.view') ?? false;
+    }
+
+    public function mount(): void
+    {
+        $this->applyPreset('month');
+    }
+
+    public function applyPreset(string $preset): void
+    {
+        $this->preset = $preset;
+        $now = Carbon::now('Africa/Cairo');
+
+        match ($preset) {
+            'today' => [
+                $this->fromDate = $now->toDateString(),
+                $this->toDate = $now->toDateString(),
+            ],
+            'week' => [
+                $this->fromDate = $now->copy()->startOfWeek(Carbon::SATURDAY)->toDateString(),
+                $this->toDate = $now->copy()->endOfWeek(Carbon::FRIDAY)->toDateString(),
+            ],
+            'last_month' => [
+                $this->fromDate = $now->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+                $this->toDate = $now->copy()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+            ],
+            default => [
+                $this->fromDate = $now->copy()->startOfMonth()->toDateString(),
+                $this->toDate = $now->copy()->endOfMonth()->toDateString(),
+            ],
+        };
+    }
+
+    public function updatedFromDate(): void
+    {
+        $this->preset = 'custom';
+    }
+
+    public function updatedToDate(): void
+    {
+        $this->preset = 'custom';
+    }
+
+    public function getReportProperty(): array
+    {
+        $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
+        $to = $this->toDate !== '' ? $this->toDate : Carbon::now('Africa/Cairo')->endOfMonth()->toDateString();
+
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+
+        return app(FinancialReportService::class)->summarize($from, $to);
+    }
+}

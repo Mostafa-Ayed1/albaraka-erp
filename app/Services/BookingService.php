@@ -11,6 +11,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\ServiceType;
 use App\Models\Appointment;
+use App\Models\DentalLab;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\Service;
@@ -33,6 +34,7 @@ class BookingService
     public function __construct(
         protected SlotService $slotService,
         protected PaymentService $paymentService,
+        protected DentalLabService $dentalLabService,
     ) {}
 
     /**
@@ -97,6 +99,13 @@ class BookingService
                 $isWalkin = $source === AppointmentSource::Walkin;
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
+                $lockedDoctor->loadMissing('specialty');
+                $commissionPercent = $lockedDoctor->effectiveCommissionPercent() ?? 0;
+                $doctorShare = $commissionPercent > 0
+                    ? intdiv(($subtotal * $commissionPercent) + 50, 100)
+                    : 0;
+                $centerShare = $subtotal - $doctorShare;
+
                 $appointment = Appointment::query()->create([
                     'booking_code' => $this->generateUniqueBookingCode(),
                     'type' => AppointmentType::Clinic,
@@ -111,6 +120,13 @@ class BookingService
                     'subtotal_piasters' => $subtotal,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $subtotal,
+                    'consultation_fee_piasters' => $subtotal,
+                    'consultation_commission_percent' => $commissionPercent > 0 ? $commissionPercent : null,
+                    'consultation_doctor_share_piasters' => $doctorShare,
+                    'consultation_center_share_piasters' => $centerShare,
+                    'doctor_commission_percent' => $commissionPercent > 0 ? $commissionPercent : null,
+                    'doctor_share_piasters' => $doctorShare,
+                    'center_share_piasters' => $centerShare,
                     'paid_piasters' => 0,
                     'payment_status' => PaymentStatus::Unpaid,
                     'pending_expires_at' => $isWalkin ? null : now()->addHours($holdHours),
@@ -159,6 +175,155 @@ class BookingService
     }
 
     /**
+     * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
+     */
+    public function createProsthetic(
+        Doctor $doctor,
+        string $date,
+        string $slotTime,
+        string $patientName,
+        string $patientPhone,
+        int $prostheticPricePiasters,
+        ?DentalLab $dentalLab = null,
+        int $prostheticCostPiasters = 0,
+        ?string $prostheticDescription = null,
+        AppointmentSource $source = AppointmentSource::Walkin,
+        ?string $notes = null,
+        ?array $initialPayment = null,
+        ?User $staff = null,
+    ): Appointment {
+        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
+        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
+            throw ValidationException::withMessages([
+                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
+            ]);
+        }
+
+        $cleanName = Str::limit(trim($patientName), 120, '');
+        if ($cleanName === '') {
+            throw ValidationException::withMessages([
+                'patient_name' => 'اكتب اسم المريض.',
+            ]);
+        }
+
+        if ($prostheticPricePiasters <= 0) {
+            throw ValidationException::withMessages([
+                'prosthetic_price' => 'حدد ثمن التركيبة للمريض.',
+            ]);
+        }
+
+        if ($prostheticCostPiasters > $prostheticPricePiasters) {
+            throw ValidationException::withMessages([
+                'prosthetic_cost' => 'تكلفة الشركة لا يمكن أن تكون أكبر من ثمن التركيبة للمريض.',
+            ]);
+        }
+
+        if ($prostheticCostPiasters > 0 && ! $dentalLab) {
+            throw ValidationException::withMessages([
+                'dental_lab_id' => 'اختر شركة التركيبات.',
+            ]);
+        }
+
+        $patient = Patient::query()->firstOrCreate(
+            ['phone' => $normalizedPhone],
+            ['name' => $cleanName],
+        );
+
+        try {
+            return DB::transaction(function () use (
+                $doctor,
+                $date,
+                $slotTime,
+                $cleanName,
+                $normalizedPhone,
+                $patient,
+                $prostheticPricePiasters,
+                $dentalLab,
+                $prostheticCostPiasters,
+                $prostheticDescription,
+                $source,
+                $notes,
+                $initialPayment,
+                $staff,
+            ): Appointment {
+                /** @var Doctor $lockedDoctor */
+                $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
+
+                $slots = $this->slotService->availableSlots($lockedDoctor, $date);
+                $matched = $slots->firstWhere('value', $slotTime);
+
+                if (! $matched || $matched['taken']) {
+                    throw ValidationException::withMessages([
+                        'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
+                    ]);
+                }
+
+                $isWalkin = $source === AppointmentSource::Walkin;
+                $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
+                $desc = filled($prostheticDescription) ? trim($prostheticDescription) : 'تركيبة أسنان';
+
+                $appointment = Appointment::query()->create([
+                    'booking_code' => $this->generateUniqueBookingCode(),
+                    'type' => AppointmentType::Prosthetic,
+                    'source' => $source,
+                    'status' => $isWalkin ? AppointmentStatus::Confirmed : AppointmentStatus::Pending,
+                    'patient_id' => $patient->id,
+                    'patient_name' => $cleanName,
+                    'patient_phone' => $normalizedPhone,
+                    'doctor_id' => $lockedDoctor->id,
+                    'appointment_date' => $date,
+                    'slot_time' => $slotTime,
+                    'subtotal_piasters' => $prostheticPricePiasters,
+                    'home_visit_fee_piasters' => 0,
+                    'total_piasters' => $prostheticPricePiasters,
+                    'consultation_fee_piasters' => 0,
+                    'consultation_commission_percent' => null,
+                    'consultation_doctor_share_piasters' => 0,
+                    'consultation_center_share_piasters' => 0,
+                    'paid_piasters' => 0,
+                    'payment_status' => PaymentStatus::Unpaid,
+                    'pending_expires_at' => $isWalkin ? null : now()->addHours($holdHours),
+                    'confirmed_at' => $isWalkin ? now() : null,
+                    'confirmed_by' => $isWalkin ? $staff?->id : null,
+                    'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
+                ]);
+
+                $appointment->items()->create([
+                    'service_id' => null,
+                    'item_type' => ItemType::Prosthetic,
+                    'item_name_snapshot' => $desc,
+                    'unit_price_piasters' => $prostheticPricePiasters,
+                    'quantity' => 1,
+                    'line_total_piasters' => $prostheticPricePiasters,
+                ]);
+
+                if ($staff) {
+                    $this->dentalLabService->applyDentalSettlement(
+                        $appointment,
+                        $prostheticPricePiasters,
+                        $dentalLab,
+                        $prostheticCostPiasters,
+                        $desc,
+                        $staff,
+                        0,
+                        0,
+                    );
+                }
+
+                if ($isWalkin && $staff && $initialPayment) {
+                    $this->applyPaymentChoice($appointment->fresh(), $initialPayment, $staff);
+                }
+
+                return $appointment->fresh(['doctor', 'dentalLab', 'items', 'payments']);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
+            ]);
+        }
+    }
+
+    /**
      * @param  array<int, int|string>  $serviceIds
      * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
      */
@@ -202,14 +367,16 @@ class BookingService
             ]);
         }
 
-        $services = Service::query()
-            ->whereIn('id', $serviceIds)
-            ->where('is_active', true)
-            ->get();
+        $services = ! empty($serviceIds)
+            ? Service::query()->whereIn('id', $serviceIds)->where('is_active', true)->get()
+            : collect();
 
-        if ($services->isEmpty()) {
+        $customPricePiasters = $initialPayment['custom_lab_price_piasters'] ?? 0;
+        $customDescription = $initialPayment['custom_lab_description'] ?? null;
+
+        if ($services->isEmpty() && $customPricePiasters <= 0) {
             throw ValidationException::withMessages([
-                'service_ids' => 'اختر تحليل أو باقة واحدة على الأقل.',
+                'service_ids' => 'اختر تحليل أو باقة واحدة على الأقل أو حدد ثمن التحليل.',
             ]);
         }
 
@@ -231,6 +398,8 @@ class BookingService
         $appointment = DB::transaction(function () use (
             $type,
             $services,
+            $customPricePiasters,
+            $customDescription,
             $date,
             $slotTime,
             $cleanName,
@@ -242,7 +411,9 @@ class BookingService
             $initialPayment,
             $staff,
         ): Appointment {
-            $subtotal = (int) $services->sum('price_piasters');
+            $subtotal = $services->isNotEmpty()
+                ? (int) $services->sum('price_piasters')
+                : (int) $customPricePiasters;
             $homeFee = $type === AppointmentType::Home
                 ? max(0, Setting::getInt('home_visit_fee_piasters', 0))
                 : 0;
@@ -273,14 +444,25 @@ class BookingService
                 'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
             ]);
 
-            foreach ($services as $service) {
+            if ($services->isNotEmpty()) {
+                foreach ($services as $service) {
+                    $appointment->items()->create([
+                        'service_id' => $service->id,
+                        'item_type' => $service->type === ServiceType::Package ? ItemType::Package : ItemType::Lab,
+                        'item_name_snapshot' => $service->name,
+                        'unit_price_piasters' => $service->price_piasters,
+                        'quantity' => 1,
+                        'line_total_piasters' => $service->price_piasters,
+                    ]);
+                }
+            } else {
                 $appointment->items()->create([
-                    'service_id' => $service->id,
-                    'item_type' => $service->type === ServiceType::Package ? ItemType::Package : ItemType::Lab,
-                    'item_name_snapshot' => $service->name,
-                    'unit_price_piasters' => $service->price_piasters,
+                    'service_id' => null,
+                    'item_type' => ItemType::Lab,
+                    'item_name_snapshot' => filled($customDescription) ? trim($customDescription) : 'تحليل طبي',
+                    'unit_price_piasters' => $customPricePiasters,
                     'quantity' => 1,
-                    'line_total_piasters' => $service->price_piasters,
+                    'line_total_piasters' => $customPricePiasters,
                 ]);
             }
 
@@ -534,6 +716,8 @@ class BookingService
             } elseif (! $by->can('appointments.cancel_unpaid')) {
                 throw new AuthorizationException('ليس لديك صلاحية إلغاء الحجز.');
             }
+
+            $this->dentalLabService->reverseAppointmentProstheticIfAny($locked, $by);
 
             $locked->forceFill([
                 'status' => AppointmentStatus::Cancelled,

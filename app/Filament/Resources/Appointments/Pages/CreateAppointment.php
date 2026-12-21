@@ -4,13 +4,16 @@ namespace App\Filament\Resources\Appointments\Pages;
 
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentType;
+use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
 use App\Filament\Resources\Appointments\AppointmentResource;
+use App\Models\DentalLab;
 use App\Models\Doctor;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Specialty;
 use App\Services\BookingService;
+use App\Services\DentalLabService;
 use App\Services\SlotService;
 use App\Support\Money;
 use App\Support\PhoneNormalizer;
@@ -58,7 +61,7 @@ class CreateAppointment extends CreateRecord
                                 ->pluck('name', 'id')
                                 ->all())
                             ->searchable()
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Clinic->value)
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
                             ->live()
                             ->afterStateUpdated(function (Set $set): void {
                                 $set('doctor_id', null);
@@ -84,8 +87,8 @@ class CreateAppointment extends CreateRecord
                                     ->all();
                             })
                             ->searchable()
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Clinic->value)
-                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Clinic->value)
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
+                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
                             ->live()
                             ->afterStateUpdated(function (Set $set, ?string $state): void {
                                 $set('slot_time', null);
@@ -97,8 +100,45 @@ class CreateAppointment extends CreateRecord
                                 }
                             }),
 
+                        Select::make('prosthetic_price_egp')
+                            ->label('ثمن التركيبة للمريض (ج.م)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
+                            ->searchable()
+                            ->optionsLimit(1000)
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
+                            ->live(),
+
+                        Select::make('dental_lab_id')
+                            ->label('شركة التركيبات')
+                            ->options(fn (): array => DentalLab::query()
+                                ->where('is_active', true)
+                                ->where('kind', PartnerKind::Prosthetic->value)
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->searchable()
+                            ->preload()
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && Money::toPiasters($get('prosthetic_cost_egp')) > 0),
+
+                        Select::make('prosthetic_cost_egp')
+                            ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
+                            ->searchable()
+                            ->optionsLimit(1000)
+                            ->default('0')
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
+                            ->live(),
+
+                        TextInput::make('prosthetic_description')
+                            ->label('نوع / وصف التركيبة')
+                            ->placeholder('طربوش زيركون / تركيبة بورسلين...')
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
+                            ->maxLength(255),
+
                         CheckboxList::make('service_ids')
-                            ->label('التحاليل والباقات')
+                            ->label('التحاليل والباقات (اختياري إذا تم تحديد ثمن التحليل)')
                             ->options(fn (): array => Service::query()
                                 ->where('is_active', true)
                                 ->get()
@@ -107,8 +147,69 @@ class CreateAppointment extends CreateRecord
                                 ])
                                 ->all())
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
+                            ->live()
+                            ->columnSpanFull(),
+
+                        Radio::make('lab_mode')
+                            ->label('نوع المعمل (25% للدكتور / 75% للمركز)')
+                            ->options([
+                                'internal' => 'معمل داخلي (25% للدكتور / 75% للمركز)',
+                                'external' => 'معمل خارجي (خصم التحليل الخارجي أولاً ثم 25% / 75%)',
+                            ])
+                            ->default('internal')
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
                             ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
                             ->live()
+                            ->columnSpanFull(),
+
+                        Select::make('lab_price_egp')
+                            ->label('ثمن التحليل للمريض (ج.م — إذا لم يُختر من القائمة أعلاه)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
+                            ->searchable()
+                            ->optionsLimit(1000)
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
+                                && empty($get('service_ids')))
+                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
+                                && empty($get('service_ids')))
+                            ->live(),
+
+                        Select::make('lab_doctor_id')
+                            ->label('الطبيب المحوِّل / المشارك (اختياري — لنسبة 25%)')
+                            ->options(fn (): array => Doctor::query()->where('is_available', true)->orderBy('name')->pluck('name', 'id')->all())
+                            ->searchable()
+                            ->preload()
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)),
+
+                        Select::make('external_lab_id')
+                            ->label('المعمل الخارجي')
+                            ->options(fn (): array => DentalLab::query()
+                                ->where('is_active', true)
+                                ->where('kind', PartnerKind::ExternalLab->value)
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->searchable()
+                            ->preload()
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
+                                && $get('lab_mode') === 'external')
+                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
+                                && $get('lab_mode') === 'external'
+                                && Money::toPiasters($get('external_cost_egp')) > 0),
+
+                        Select::make('external_cost_egp')
+                            ->label('تكلفة التحليل من المعمل الخارجي (ج.م)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
+                            ->searchable()
+                            ->optionsLimit(1000)
+                            ->default('0')
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
+                                && $get('lab_mode') === 'external')
+                            ->live(),
+
+                        TextInput::make('lab_description')
+                            ->label('وصف التحليل (اختياري)')
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
+                            ->maxLength(255)
                             ->columnSpanFull(),
 
                         DatePicker::make('appointment_date')
@@ -123,7 +224,7 @@ class CreateAppointment extends CreateRecord
                         Select::make('slot_time')
                             ->label('الموعد')
                             ->options(function (Get $get): array {
-                                if ($this->typeValue($get) === AppointmentType::Clinic->value) {
+                                if (in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
                                     $doctorId = $get('doctor_id');
                                     $date = $get('appointment_date');
                                     if (! $doctorId || ! $date) {
@@ -151,7 +252,7 @@ class CreateAppointment extends CreateRecord
                                 ];
                             })
                             ->disableOptionWhen(function (string $value, Get $get): bool {
-                                if ($this->typeValue($get) !== AppointmentType::Clinic->value) {
+                                if (! in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
                                     return false;
                                 }
                                 $doctorId = $get('doctor_id');
@@ -218,10 +319,11 @@ class CreateAppointment extends CreateRecord
                             ->required()
                             ->live()
                             ->columnSpanFull(),
-                        TextInput::make('amount_egp')
+                        Select::make('amount_egp')
                             ->label('المبلغ المدفوع (ج.م)')
-                            ->numeric()
-                            ->suffix('ج.م')
+                            ->options(fn (Get $get): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $this->calculateTotalPiasters($get)))
+                            ->searchable()
+                            ->optionsLimit(1000)
                             ->visible(fn (Get $get): bool => $get('payment_choice') === 'partial')
                             ->required(fn (Get $get): bool => $get('payment_choice') === 'partial'),
                         Select::make('method')
@@ -278,7 +380,33 @@ class CreateAppointment extends CreateRecord
             );
         }
 
-        return $bookingService->createLab(
+        if ($type === AppointmentType::Prosthetic) {
+            $doctor = Doctor::query()->findOrFail($data['doctor_id']);
+            $lab = filled($data['dental_lab_id'] ?? null)
+                ? DentalLab::query()->find($data['dental_lab_id'])
+                : null;
+
+            return $bookingService->createProsthetic(
+                $doctor,
+                $data['appointment_date'],
+                $data['slot_time'],
+                $data['patient_name'],
+                $data['patient_phone'],
+                Money::toPiasters($data['prosthetic_price_egp'] ?? 0),
+                $lab,
+                Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
+                $data['prosthetic_description'] ?? null,
+                AppointmentSource::Walkin,
+                $data['notes'] ?? null,
+                $payment,
+                auth()->user(),
+            );
+        }
+
+        $payment['custom_lab_price_piasters'] = Money::toPiasters($data['lab_price_egp'] ?? 0);
+        $payment['custom_lab_description'] = $data['lab_description'] ?? null;
+
+        $appointment = $bookingService->createLab(
             $type,
             $data['service_ids'] ?? [],
             $data['appointment_date'],
@@ -290,6 +418,27 @@ class CreateAppointment extends CreateRecord
             $data['notes'] ?? null,
             $payment,
             auth()->user(),
+        );
+
+        $labMode = $data['lab_mode'] ?? 'internal';
+        $externalLab = $labMode === 'external' && filled($data['external_lab_id'] ?? null)
+            ? DentalLab::query()->find($data['external_lab_id'])
+            : null;
+        $referringDoctor = filled($data['lab_doctor_id'] ?? null)
+            ? Doctor::query()->find($data['lab_doctor_id'])
+            : null;
+
+        return app(DentalLabService::class)->applyLabSettlement(
+            $appointment,
+            $appointment->total_piasters,
+            $labMode,
+            $externalLab,
+            Money::toPiasters($data['external_cost_egp'] ?? 0),
+            $data['lab_description'] ?? null,
+            $referringDoctor,
+            auth()->user(),
+            0,
+            0,
         );
     }
 
@@ -303,9 +452,13 @@ class CreateAppointment extends CreateRecord
             return $doctorId ? (int) (Doctor::query()->whereKey($doctorId)->value('fee_piasters') ?? 0) : 0;
         }
 
+        if ($type === AppointmentType::Prosthetic->value) {
+            return Money::toPiasters($get('prosthetic_price_egp') ?? 0);
+        }
+
         $serviceIds = $get('service_ids') ?? [];
         $sum = empty($serviceIds)
-            ? 0
+            ? Money::toPiasters($get('lab_price_egp') ?? 0)
             : (int) Service::query()->whereIn('id', $serviceIds)->sum('price_piasters');
 
         if ($type === AppointmentType::Home->value) {

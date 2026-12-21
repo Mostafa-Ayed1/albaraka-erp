@@ -44,13 +44,12 @@ class DoctorForm
                             ->label('الدرجة العلمية / المسمى')
                             ->required()
                             ->maxLength(160),
-                        TextInput::make('fee_piasters')
+                        Select::make('fee_piasters')
                             ->label('سعر الكشف (ج.م)')
-                            ->numeric()
+                            ->options(fn (? \App\Models\Doctor $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->fee_piasters))
+                            ->searchable()
+                            ->optionsLimit(1000)
                             ->required()
-                            ->minValue(0)
-                            ->step(0.01)
-                            ->suffix('ج.م')
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),
                         TextInput::make('commission_percent')

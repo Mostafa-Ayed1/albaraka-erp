@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -99,12 +100,11 @@ class ManageSettings extends Page implements HasSchemas
                 Section::make('قواعد الحجز والسحب المنزلي')
                     ->columns(2)
                     ->schema([
-                        TextInput::make('home_visit_fee_egp')
+                        Select::make('home_visit_fee_egp')
                             ->label('رسوم السحب المنزلي (ج.م)')
-                            ->numeric()
-                            ->minValue(0)
-                            ->step(0.01)
-                            ->suffix('ج.م')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: Setting::getInt('home_visit_fee_piasters', 0)))
+                            ->searchable()
+                            ->optionsLimit(1000)
                             ->required(),
                         TextInput::make('pending_hold_hours')
                             ->label('مهلة تأكيد الحجز المعلق (ساعات)')

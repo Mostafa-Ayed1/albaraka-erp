@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Enums;
+
+use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasLabel;
+
+enum PartnerKind: string implements HasLabel, HasColor
+{
+    case Prosthetic = 'prosthetic';
+    case ExternalLab = 'external_lab';
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Prosthetic => 'شركة تركيبات',
+            self::ExternalLab => 'معمل خارجي',
+        };
+    }
+
+    public function getColor(): string|array|null
+    {
+        return match ($this) {
+            self::Prosthetic => 'warning',
+            self::ExternalLab => 'info',
+        };
+    }
+}

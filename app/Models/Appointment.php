@@ -25,12 +25,23 @@ class Appointment extends Model
         'patient_name',
         'patient_phone',
         'doctor_id',
+        'dental_lab_id',
+        'lab_mode',
+        'prosthetic_description',
         'address',
         'appointment_date',
         'slot_time',
         'subtotal_piasters',
         'home_visit_fee_piasters',
         'total_piasters',
+        'consultation_fee_piasters',
+        'consultation_commission_percent',
+        'consultation_doctor_share_piasters',
+        'consultation_center_share_piasters',
+        'prosthetic_cost_piasters',
+        'doctor_commission_percent',
+        'doctor_share_piasters',
+        'center_share_piasters',
         'paid_piasters',
         'payment_status',
         'pending_expires_at',
@@ -55,6 +66,14 @@ class Appointment extends Model
             'subtotal_piasters' => 'integer',
             'home_visit_fee_piasters' => 'integer',
             'total_piasters' => 'integer',
+            'consultation_fee_piasters' => 'integer',
+            'consultation_commission_percent' => 'integer',
+            'consultation_doctor_share_piasters' => 'integer',
+            'consultation_center_share_piasters' => 'integer',
+            'prosthetic_cost_piasters' => 'integer',
+            'doctor_commission_percent' => 'integer',
+            'doctor_share_piasters' => 'integer',
+            'center_share_piasters' => 'integer',
             'paid_piasters' => 'integer',
             'pending_expires_at' => 'datetime',
             'confirmed_at' => 'datetime',
@@ -86,6 +105,16 @@ class Appointment extends Model
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class);
+    }
+
+    public function dentalLab(): BelongsTo
+    {
+        return $this->belongsTo(DentalLab::class);
+    }
+
+    public function dentalLabTransactions(): HasMany
+    {
+        return $this->hasMany(DentalLabTransaction::class);
     }
 
     public function items(): HasMany
