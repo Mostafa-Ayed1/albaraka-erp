@@ -117,6 +117,7 @@ class BookingService
                     'doctor_id' => $lockedDoctor->id,
                     'appointment_date' => $date,
                     'slot_time' => $slotTime,
+                    'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Clinic),
                     'subtotal_piasters' => $subtotal,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $subtotal,
@@ -273,6 +274,7 @@ class BookingService
                     'doctor_id' => $lockedDoctor->id,
                     'appointment_date' => $date,
                     'slot_time' => $slotTime,
+                    'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Prosthetic),
                     'subtotal_piasters' => $prostheticPricePiasters,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $prostheticPricePiasters,
@@ -433,6 +435,7 @@ class BookingService
                 'address' => $type === AppointmentType::Home ? $cleanAddress : null,
                 'appointment_date' => $date,
                 'slot_time' => $slotTime,
+                'queue_number' => $this->nextQueueNumber($date, null, $type),
                 'subtotal_piasters' => $subtotal,
                 'home_visit_fee_piasters' => $homeFee,
                 'total_piasters' => $total,
@@ -829,6 +832,24 @@ class BookingService
             $paymentData['note'] ?? null,
             $by,
         );
+    }
+
+    protected function nextQueueNumber(string $date, ?Doctor $doctor, AppointmentType $type): int
+    {
+        $specialtyId = $doctor?->specialty_id;
+
+        $max = Appointment::query()
+            ->whereDate('appointment_date', $date)
+            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->when(
+                $specialtyId !== null,
+                fn ($q) => $q->whereHas('doctor', fn ($dq) => $dq->where('specialty_id', $specialtyId)),
+                fn ($q) => $q->whereNull('doctor_id')->where('type', $type->value),
+            )
+            ->lockForUpdate()
+            ->max('queue_number');
+
+        return ((int) $max) + 1;
     }
 
     protected function generateUniqueBookingCode(): string

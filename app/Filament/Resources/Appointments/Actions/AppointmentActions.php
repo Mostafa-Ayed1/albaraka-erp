@@ -26,8 +26,10 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use Livewire\Component;
 
 class AppointmentActions
 {
@@ -888,6 +890,20 @@ class AppointmentActions
                     ->title('تم حفظ حساب المعمل وتحديث الأرصدة')
                     ->success()
                     ->send();
+            });
+    }
+
+    public static function printReceipt(): Action
+    {
+        return Action::make('print_receipt')
+            ->label('طباعة ريسيت')
+            ->icon(Heroicon::OutlinedPrinter)
+            ->color('gray')
+            ->action(function (Appointment $record, Component $livewire): void {
+                $livewire->dispatch(
+                    'brk-print-receipt',
+                    url: route('appointments.receipt', $record) . '?embed=1&_t=' . time(),
+                );
             });
     }
 }

@@ -165,3 +165,91 @@ test('phone normalizer converts international and arabic-indic digits', function
         ->and(PhoneNormalizer::normalize('0020-11-9876-5432'))->toBe('01198765432')
         ->and(PhoneNormalizer::toWhatsApp('01012345678'))->toBe('201012345678');
 });
+
+test('authenticated staff can view printable thermal receipt for an appointment', function (): void {
+    $specialty = Specialty::query()->create(['name' => 'باطنة', 'slug' => 'int-' . uniqid(), 'is_active' => true]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. حسين يوسف',
+        'slug' => 'doc-' . uniqid(),
+        'title' => 'استشاري',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doctor->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+    }
+
+    $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+
+    $appt = app(\App\Services\BookingService::class)->createClinic(
+        $doctor,
+        $date,
+        '17:00',
+        'أواب عبدالله حسن',
+        '01012345678',
+    );
+
+    $this->get(route('appointments.receipt', $appt))
+        ->assertRedirect();
+
+    $reception = \App\Models\User::factory()->create();
+    $reception->assignRole('reception');
+
+    $this->actingAs($reception)
+        ->get(route('appointments.receipt', $appt))
+        ->assertOk()
+        ->assertSee('مركز البركة الطبي')
+        ->assertSee('أواب عبدالله حسن')
+        ->assertSee($doctor->name)
+        ->assertSee('الدور : 1')
+        ->assertSee('الخدمات')
+        ->assertSee('200.00 ج')
+        ->assertSee('شكراً لزيارتكم');
+});
+
+test('queue_number starts at 1 per day and per specialty independently', function (): void {
+    $specA = Specialty::query()->create(['name' => 'باطنة', 'slug' => 'int-' . uniqid(), 'is_active' => true]);
+    $specB = Specialty::query()->create(['name' => 'أسنان', 'slug' => 'dent-' . uniqid(), 'is_active' => true]);
+
+    $docA1 = Doctor::query()->create([
+        'specialty_id' => $specA->id,
+        'name' => 'د. أ1',
+        'slug' => 'da1-' . uniqid(),
+        'title' => 'أخصائي',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    $docA2 = Doctor::query()->create([
+        'specialty_id' => $specA->id,
+        'name' => 'د. أ2',
+        'slug' => 'da2-' . uniqid(),
+        'title' => 'أخصائي',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    $docB = Doctor::query()->create([
+        'specialty_id' => $specB->id,
+        'name' => 'د. ب',
+        'slug' => 'db-' . uniqid(),
+        'title' => 'أخصائي',
+        'fee_piasters' => 25000,
+        'is_available' => true,
+    ]);
+    foreach ([$docA1, $docA2, $docB] as $doc) {
+        for ($d = 0; $d <= 6; $d++) {
+            $doc->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+        }
+    }
+
+    $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+    $svc = app(\App\Services\BookingService::class);
+
+    $a1 = $svc->createClinic($docA1, $date, '17:00', 'مريض 1', '01011111111');
+    $a2 = $svc->createClinic($docA2, $date, '17:30', 'مريض 2', '01022222222');
+    $b1 = $svc->createClinic($docB, $date, '17:00', 'مريض 3', '01033333333');
+
+    expect($a1->queue_number)->toBe(1)
+        ->and($a2->queue_number)->toBe(2)
+        ->and($b1->queue_number)->toBe(1);
+});

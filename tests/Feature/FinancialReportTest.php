@@ -5,6 +5,8 @@ use App\Enums\AppointmentSource;
 use App\Enums\ExpenseCategory;
 use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
+use App\Filament\Pages\ClinicRevenueReportPage;
+use App\Filament\Pages\DoctorFeesReportPage;
 use App\Filament\Pages\FinancialReportPage;
 use App\Models\DentalLab;
 use App\Models\Doctor;
@@ -139,4 +141,125 @@ test('financial report page renders for owner and is forbidden for reception', f
         ->assertSee('المستلزمات والمصروفات')
         ->assertSee('المرتبات والسلف والجزاءات')
         ->assertSee('شركات التركيبات والمعامل الخارجية');
+});
+
+test('clinic revenue report page renders, filters, exports csv for owner and forbids reception', function (): void {
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
+
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $reception = User::factory()->create();
+    $reception->assignRole('reception');
+
+    $specialty = Specialty::query()->create([
+        'name' => 'باطنة',
+        'slug' => 'internal-' . uniqid(),
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. حسين يوسف',
+        'slug' => 'doc-' . uniqid(),
+        'title' => 'أخصائي',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doctor->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+    }
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+    app(BookingService::class)->createClinic(
+        $doctor,
+        $today,
+        '17:00',
+        'حنان',
+        '01012345678',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    $this->actingAs($reception);
+    expect(ClinicRevenueReportPage::canAccess())->toBeFalse();
+
+    $this->actingAs($owner);
+    expect(ClinicRevenueReportPage::canAccess())->toBeTrue();
+
+    Livewire::test(ClinicRevenueReportPage::class)
+        ->assertOk()
+        ->assertSee('حنان')
+        ->assertSee('د. حسين يوسف')
+        ->assertSee('200.00')
+        ->set('search', 'لايوجد')
+        ->assertDontSee('حنان')
+        ->call('resetFilters')
+        ->assertSee('حنان')
+        ->call('exportExcel')
+        ->assertFileDownloaded();
+});
+
+test('doctor fees report page renders, calculates net and percentage, exports csv for owner and forbids reception', function (): void {
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
+
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $reception = User::factory()->create();
+    $reception->assignRole('reception');
+
+    $specialty = Specialty::query()->create([
+        'name' => 'الأسنان',
+        'slug' => 'dentistry-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. منى علي',
+        'slug' => 'doc-' . uniqid(),
+        'title' => 'أخصائي',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doctor->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+    }
+    $lab = DentalLab::query()->create(['kind' => PartnerKind::Prosthetic, 'name' => 'شركة الوادي', 'is_active' => true]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+    app(BookingService::class)->createProsthetic(
+        $doctor,
+        $today,
+        '17:00',
+        'مريض',
+        '01012345678',
+        300000,
+        $lab,
+        200000,
+        'زيركون',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    $this->actingAs($reception);
+    expect(DoctorFeesReportPage::canAccess())->toBeFalse();
+
+    $this->actingAs($owner);
+    expect(DoctorFeesReportPage::canAccess())->toBeTrue();
+
+    // Gross 3,000 - Lab deduction 2,000 = Net 1,000 -> 50% -> Due 500
+    Livewire::test(DoctorFeesReportPage::class)
+        ->assertOk()
+        ->assertSee('إجمالي أتعاب الأطباء')
+        ->assertSee('د. منى علي')
+        ->assertSee('3,000.00')
+        ->assertSee('2,000.00')
+        ->assertSee('1,000.00')
+        ->assertSee('50.00%')
+        ->assertSee('500.00')
+        ->call('exportExcel')
+        ->assertFileDownloaded();
 });

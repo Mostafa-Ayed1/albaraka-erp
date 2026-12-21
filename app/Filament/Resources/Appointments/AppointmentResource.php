@@ -34,13 +34,13 @@ class AppointmentResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDays;
 
-    protected static ?string $navigationLabel = 'الحجوزات والاستقبال';
+    protected static ?string $navigationLabel = 'الحجوزات';
 
     protected static ?string $modelLabel = 'حجز';
 
     protected static ?string $pluralModelLabel = 'الحجوزات';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     public static function getNavigationBadge(): ?string
     {
@@ -84,6 +84,11 @@ class AppointmentResource extends Resource
                         TextEntry::make('slot_time')
                             ->label('الموعد')
                             ->formatStateUsing(fn (?string $state): string => SlotFormatter::toArabic12h($state)),
+                        TextEntry::make('queue_number')
+                            ->label('الدور')
+                            ->badge()
+                            ->color('info')
+                            ->placeholder('—'),
                         TextEntry::make('address')
                             ->label('العنوان')
                             ->placeholder('—')
@@ -166,6 +171,11 @@ class AppointmentResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->extraAttributes(['dir' => 'ltr']),
+                TextColumn::make('queue_number')
+                    ->label('الدور')
+                    ->badge()
+                    ->color('info')
+                    ->sortable(),
                 TextColumn::make('patient_name')
                     ->label('المريض')
                     ->searchable(),
@@ -237,6 +247,7 @@ class AppointmentResource extends Resource
                 AppointmentActions::markVisited(),
                 AppointmentActions::cancel(),
                 AppointmentActions::whatsapp(),
+                AppointmentActions::printReceipt(),
                 ViewAction::make()->label('عرض'),
             ]);
     }

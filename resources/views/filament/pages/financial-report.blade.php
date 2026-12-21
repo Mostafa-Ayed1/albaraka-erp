@@ -137,10 +137,100 @@
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 1.25rem;
         }
+        .brk-stat-card {
+            position: relative;
+            overflow: hidden;
+            border-radius: 1.125rem;
+            padding: 1.35rem 1.5rem;
+            min-height: 138px;
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 10px 22px -10px rgba(15, 23, 42, 0.35);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .brk-stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 26px -10px rgba(15, 23, 42, 0.45);
+        }
+        .brk-stat-card-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.95);
+            position: relative;
+            z-index: 1;
+        }
+        .brk-stat-card-value-row {
+            margin-top: 0.75rem;
+            display: flex;
+            align-items: baseline;
+            justify-content: flex-end;
+            gap: 0.4rem;
+            position: relative;
+            z-index: 1;
+        }
+        .brk-stat-card-amount {
+            font-size: 1.85rem;
+            font-weight: 800;
+            line-height: 1.1;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+        }
+        .brk-stat-card-currency {
+            font-size: 1rem;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.9);
+        }
+        .brk-stat-card-sub {
+            margin-top: 0.6rem;
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.85);
+            position: relative;
+            z-index: 1;
+        }
+        .brk-stat-card-wave {
+            position: absolute;
+            inset-inline-start: 0;
+            inset-inline-end: 0;
+            bottom: 0;
+            width: 100%;
+            height: 46px;
+            pointer-events: none;
+            opacity: 0.22;
+        }
         .brk-charts-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 1rem;
+        }
+        .brk-report-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            font-size: 0.875rem;
+        }
+        .brk-report-table th,
+        .brk-report-table td {
+            padding: 0.85rem 1.15rem;
+            border-inline-end: 1px solid #e2e8f0;
+            border-bottom: 1px solid #f1f5f9;
+            white-space: nowrap;
+        }
+        .brk-report-table th:last-child,
+        .brk-report-table td:last-child {
+            border-inline-end: none;
+        }
+        .brk-report-table thead th {
+            background-color: #475569;
+            color: #ffffff;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            border-inline-end-color: rgba(255, 255, 255, 0.2);
+        }
+        .dark .brk-report-table tbody td {
+            border-inline-end-color: rgba(255, 255, 255, 0.1);
+            border-bottom-color: rgba(255, 255, 255, 0.08);
         }
         @media (max-width: 1024px) {
             .brk-cards-grid,
@@ -183,20 +273,24 @@
         {{-- Vibrant Gradient Money Boxes (3-column grid side-by-side) --}}
         <div class="brk-cards-grid">
             @foreach($cards as $card)
-                <div class="rounded-2xl p-6 text-white shadow-md flex flex-col justify-between min-h-[130px] transition-transform duration-150 hover:-translate-y-0.5"
-                     style="background: {{ $card['gradient'] }};">
-                    <div class="text-sm font-semibold text-white/95">
+                <div class="brk-stat-card" style="background: {{ $card['gradient'] }};">
+                    <svg viewBox="0 0 300 60" preserveAspectRatio="none" class="brk-stat-card-wave" aria-hidden="true">
+                        <path d="M0,38 C60,12 120,56 185,26 C235,4 270,34 300,18 L300,60 L0,60 Z" fill="#ffffff" />
+                        <path d="M0,45 C75,20 140,58 210,30 C255,12 280,38 300,26" fill="none" stroke="#ffffff" stroke-width="2" />
+                    </svg>
+
+                    <div class="brk-stat-card-title">
                         {{ $card['title'] }}
                     </div>
 
-                    <div class="mt-3 flex items-baseline justify-end gap-1.5" dir="ltr">
-                        <span class="text-3xl font-extrabold tracking-tight text-white">
+                    <div class="brk-stat-card-value-row" dir="ltr">
+                        <span class="brk-stat-card-amount">
                             {{ $fmtNum($card['amount']) }}
                         </span>
-                        <span class="text-base font-bold text-white/90">ج.م</span>
+                        <span class="brk-stat-card-currency">ج.م</span>
                     </div>
 
-                    <div class="mt-2 text-[11px] text-white/85">
+                    <div class="brk-stat-card-sub">
                         {{ $card['subtitle'] }}
                     </div>
                 </div>
@@ -332,33 +426,33 @@
 
         {{-- Doctors Breakdown --}}
         <x-filament::section heading="مستحقات الدكاترة ونصيب المركز">
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm text-right">
-                    <thead class="border-b border-gray-200 dark:border-gray-700 text-xs text-gray-500">
+            <div class="overflow-x-auto rounded-lg ring-1 ring-gray-200 dark:ring-gray-700">
+                <table class="brk-report-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 px-3">الطبيب</th>
-                            <th class="py-2 px-3">التخصص</th>
-                            <th class="py-2 px-3">الحالات</th>
-                            <th class="py-2 px-3">من الكشف</th>
-                            <th class="py-2 px-3">من التركيبات / المعامل</th>
-                            <th class="py-2 px-3">إجمالي نصيب الطبيب</th>
-                            <th class="py-2 px-3">نصيب المركز</th>
+                            <th>الطبيب</th>
+                            <th>التخصص</th>
+                            <th>الحالات</th>
+                            <th>من الكشف</th>
+                            <th>من التركيبات / المعامل</th>
+                            <th>إجمالي نصيب الطبيب</th>
+                            <th>نصيب المركز</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody>
                         @forelse($report['doctors']['breakdown'] as $doc)
-                            <tr>
-                                <td class="py-2 px-3 font-medium">{{ $doc['doctor_name'] }}</td>
-                                <td class="py-2 px-3 text-gray-500">{{ $doc['specialty_name'] }}</td>
-                                <td class="py-2 px-3">{{ $doc['cases_count'] }}</td>
-                                <td class="py-2 px-3">{{ $fmt($doc['consult_doc_piasters']) }}</td>
-                                <td class="py-2 px-3">{{ $fmt($doc['procedure_doc_piasters']) }}</td>
-                                <td class="py-2 px-3 font-bold text-primary-600">{{ $fmt($doc['total_doc_piasters']) }}</td>
-                                <td class="py-2 px-3 font-bold text-success-600">{{ $fmt($doc['total_center_piasters']) }}</td>
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                                <td class="font-medium">{{ $doc['doctor_name'] }}</td>
+                                <td class="text-gray-500">{{ $doc['specialty_name'] }}</td>
+                                <td>{{ $doc['cases_count'] }}</td>
+                                <td>{{ $fmt($doc['consult_doc_piasters']) }}</td>
+                                <td>{{ $fmt($doc['procedure_doc_piasters']) }}</td>
+                                <td class="font-bold text-primary-600">{{ $fmt($doc['total_doc_piasters']) }}</td>
+                                <td class="font-bold text-success-600">{{ $fmt($doc['total_center_piasters']) }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="py-4 text-center text-gray-500">لا توجد حالات مسجلة في هذه الفترة.</td>
+                                <td colspan="7" class="text-center text-gray-500">لا توجد حالات مسجلة في هذه الفترة.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -368,35 +462,35 @@
 
         {{-- Partners (Prosthetic Companies & External Labs) --}}
         <x-filament::section heading="شركات التركيبات والمعامل الخارجية">
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm text-right">
-                    <thead class="border-b border-gray-200 dark:border-gray-700 text-xs text-gray-500">
+            <div class="overflow-x-auto rounded-lg ring-1 ring-gray-200 dark:ring-gray-700">
+                <table class="brk-report-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 px-3">الجهة</th>
-                            <th class="py-2 px-3">النوع</th>
-                            <th class="py-2 px-3">مستحق الفترة</th>
-                            <th class="py-2 px-3">مدفوع الفترة</th>
-                            <th class="py-2 px-3">الإجمالي التراكمي</th>
-                            <th class="py-2 px-3">المدفوع التراكمي</th>
-                            <th class="py-2 px-3">المتبقي الحالي</th>
+                            <th>الجهة</th>
+                            <th>النوع</th>
+                            <th>مستحق الفترة</th>
+                            <th>مدفوع الفترة</th>
+                            <th>الإجمالي التراكمي</th>
+                            <th>المدفوع التراكمي</th>
+                            <th>المتبقي الحالي</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+                    <tbody>
                         @forelse($report['partners']['list'] as $partner)
-                            <tr>
-                                <td class="py-2 px-3 font-medium">{{ $partner['name'] }}</td>
-                                <td class="py-2 px-3">{{ $partner['kind']->getLabel() }}</td>
-                                <td class="py-2 px-3">{{ $fmt($partner['period_billed_piasters']) }}</td>
-                                <td class="py-2 px-3 text-success-600">{{ $fmt($partner['period_paid_piasters']) }}</td>
-                                <td class="py-2 px-3">{{ $fmt($partner['total_billed_piasters']) }}</td>
-                                <td class="py-2 px-3">{{ $fmt($partner['total_paid_piasters']) }}</td>
-                                <td class="py-2 px-3 font-bold {{ $partner['balance_piasters'] > 0 ? 'text-danger-600' : 'text-success-600' }}">
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                                <td class="font-medium">{{ $partner['name'] }}</td>
+                                <td>{{ $partner['kind']->getLabel() }}</td>
+                                <td>{{ $fmt($partner['period_billed_piasters']) }}</td>
+                                <td class="text-success-600">{{ $fmt($partner['period_paid_piasters']) }}</td>
+                                <td>{{ $fmt($partner['total_billed_piasters']) }}</td>
+                                <td>{{ $fmt($partner['total_paid_piasters']) }}</td>
+                                <td class="font-bold {{ $partner['balance_piasters'] > 0 ? 'text-danger-600' : 'text-success-600' }}">
                                     {{ $fmt($partner['balance_piasters']) }}
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="py-4 text-center text-gray-500">لا توجد شركات تركيبات أو معامل خارجية مسجلة.</td>
+                                <td colspan="7" class="text-center text-gray-500">لا توجد شركات تركيبات أو معامل خارجية مسجلة.</td>
                             </tr>
                         @endforelse
                     </tbody>

@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\AppointmentStatus;
+use App\Models\AppointmentItem;
+use App\Models\Doctor;
+use App\Models\Specialty;
+use App\Support\Money;
+use App\Support\SlotFormatter;
+use BackedEnum;
+use Carbon\Carbon;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use UnitEnum;
+
+class ClinicRevenueReportPage extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
+
+    protected static string|UnitEnum|null $navigationGroup = 'المالية والتقارير';
+
+    protected static ?string $navigationLabel = 'إيرادات العيادات';
+
+    protected static ?string $title = 'تقرير إيرادات العيادات';
+
+    protected static ?int $navigationSort = 3;
+
+    protected string $view = 'filament.pages.clinic-revenue-report';
+
+    public string $fromDate = '';
+
+    public string $toDate = '';
+
+    public string $search = '';
+
+    public string $specialtyId = '';
+
+    public string $doctorId = '';
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->can('reports.view') ?? false;
+    }
+
+    public function mount(): void
+    {
+        $now = Carbon::now('Africa/Cairo');
+        $this->fromDate = $now->copy()->startOfMonth()->toDateString();
+        $this->toDate = $now->copy()->endOfMonth()->toDateString();
+    }
+
+    public function resetFilters(): void
+    {
+        $now = Carbon::now('Africa/Cairo');
+        $this->fromDate = $now->copy()->startOfMonth()->toDateString();
+        $this->toDate = $now->copy()->endOfMonth()->toDateString();
+        $this->search = '';
+        $this->specialtyId = '';
+        $this->doctorId = '';
+    }
+
+    public function getSpecialtiesProperty(): Collection
+    {
+        return Specialty::query()->orderBy('sort_order')->orderBy('name')->pluck('name', 'id');
+    }
+
+    public function getDoctorsProperty(): Collection
+    {
+        return Doctor::query()
+            ->when($this->specialtyId !== '', fn (Builder $q) => $q->where('specialty_id', (int) $this->specialtyId))
+            ->orderBy('name')
+            ->pluck('name', 'id');
+    }
+
+    /**
+     * @return Collection<int, AppointmentItem>
+     */
+    public function getItemsProperty(): Collection
+    {
+        $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
+        $to = $this->toDate !== '' ? $this->toDate : Carbon::now('Africa/Cairo')->endOfMonth()->toDateString();
+
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+
+        return AppointmentItem::query()
+            ->with(['appointment.doctor.specialty'])
+            ->whereHas('appointment', function (Builder $q) use ($from, $to): void {
+                $q->where('status', '!=', AppointmentStatus::Cancelled->value)
+                    ->whereBetween('appointment_date', [$from, $to]);
+
+                if ($this->doctorId !== '') {
+                    $q->where('doctor_id', (int) $this->doctorId);
+                }
+
+                if ($this->specialtyId !== '') {
+                    $q->whereHas('doctor', fn (Builder $dq) => $dq->where('specialty_id', (int) $this->specialtyId));
+                }
+            })
+            ->when(trim($this->search) !== '', function (Builder $q): void {
+                $term = '%' . trim($this->search) . '%';
+                $q->where(function (Builder $sub) use ($term): void {
+                    $sub->where('item_name_snapshot', 'like', $term)
+                        ->orWhereHas('appointment', function (Builder $aq) use ($term): void {
+                            $aq->where('patient_name', 'like', $term)
+                                ->orWhere('booking_code', 'like', $term)
+                                ->orWhere('patient_phone', 'like', $term);
+                        });
+                });
+            })
+            ->orderByDesc('id')
+            ->limit(500)
+            ->get();
+    }
+
+    public function getTotalsProperty(): array
+    {
+        $items = $this->items;
+
+        return [
+            'count' => $items->count(),
+            'total_piasters' => (int) $items->sum('line_total_piasters'),
+            'collected_piasters' => (int) $items->pluck('appointment')->unique('id')->sum('paid_piasters'),
+        ];
+    }
+
+    public function exportExcel(): StreamedResponse
+    {
+        $items = $this->items;
+        $filename = 'clinic-revenue-' . ($this->fromDate ?: now()->toDateString()) . '-to-' . ($this->toDate ?: now()->toDateString()) . '.csv';
+
+        return response()->streamDownload(function () use ($items): void {
+            $out = fopen('php://output', 'w');
+            // UTF-8 BOM for Arabic Excel compatibility
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, [
+                'التاريخ / الوقت',
+                'العيادة',
+                'الطبيب',
+                'التخصص',
+                'كود الحجز',
+                'المريض',
+                'حالة السداد',
+                'النوع',
+                'الخدمة',
+                'الكمية',
+                'السعر (ج.م)',
+            ]);
+
+            foreach ($items as $item) {
+                $appt = $item->appointment;
+                $dateStr = $appt?->appointment_date?->format('Y-m-d') ?? '—';
+                $timeStr = $appt?->slot_time ? SlotFormatter::toArabic12h($appt->slot_time) : '';
+
+                fputcsv($out, [
+                    trim($dateStr . ' ' . $timeStr),
+                    $appt?->type?->getLabel() ?? '—',
+                    $appt?->doctor?->name ?? '—',
+                    $appt?->doctor?->specialty?->name ?? '—',
+                    $appt?->booking_code ?? '—',
+                    $appt?->patient_name ?? '—',
+                    $appt?->payment_status?->getLabel() ?? '—',
+                    $item->item_type?->getLabel() ?? '—',
+                    $item->item_name_snapshot,
+                    $item->quantity,
+                    number_format(Money::toEgp($item->line_total_piasters), 2, '.', ''),
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+}

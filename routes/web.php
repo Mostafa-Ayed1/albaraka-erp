@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AppointmentReceiptController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\PublicSiteController;
 use Illuminate\Support\Facades\Route;
@@ -20,3 +21,7 @@ Route::post('/book/clinic', [BookingController::class, 'storeClinic'])
 Route::post('/book/lab', [BookingController::class, 'storeLab'])
     ->middleware('throttle:10,1')
     ->name('book.lab');
+
+Route::get('/admin/appointments/{appointment}/receipt', [AppointmentReceiptController::class, 'show'])
+    ->middleware(\Filament\Http\Middleware\Authenticate::class)
+    ->name('appointments.receipt');
