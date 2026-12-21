@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\Patients;
 
+use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Patients\Pages\ListPatients;
 use App\Filament\Resources\Patients\Pages\ViewPatient;
 use App\Filament\Resources\Patients\RelationManagers\AppointmentsRelationManager;
+use App\Models\Appointment;
 use App\Models\Patient;
 use BackedEnum;
 use Filament\Actions\ViewAction;
@@ -15,6 +17,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class PatientResource extends Resource
 {
@@ -49,6 +52,13 @@ class PatientResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
+                'appointments' => fn ($q) => $q
+                    ->where('status', '!=', AppointmentStatus::Cancelled->value)
+                    ->with(['doctor.specialty', 'items'])
+                    ->orderByDesc('appointment_date')
+                    ->orderByDesc('id'),
+            ]))
             ->columns([
                 TextColumn::make('name')
                     ->label('الاسم')
@@ -58,6 +68,39 @@ class PatientResource extends Resource
                     ->label('رقم الموبايل')
                     ->searchable()
                     ->extraAttributes(['dir' => 'ltr']),
+                TextColumn::make('specialties_summary')
+                    ->label('التخصص')
+                    ->getStateUsing(function (Patient $record): string {
+                        $specs = $record->appointments
+                            ->map(fn (Appointment $a): string => $a->doctor?->specialty?->name ?? $a->type->getLabel())
+                            ->filter()
+                            ->unique()
+                            ->values();
+
+                        return $specs->isNotEmpty() ? $specs->implode('، ') : '—';
+                    })
+                    ->badge()
+                    ->color('info'),
+                TextColumn::make('services_summary')
+                    ->label('الخدمات / الكشوفات')
+                    ->getStateUsing(function (Patient $record): string {
+                        $items = $record->appointments
+                            ->flatMap(function (Appointment $a) {
+                                $names = $a->items->pluck('item_name_snapshot');
+                                if ($names->isEmpty() && filled($a->prosthetic_description)) {
+                                    return collect([$a->prosthetic_description]);
+                                }
+
+                                return $names;
+                            })
+                            ->filter()
+                            ->unique()
+                            ->values();
+
+                        return $items->isNotEmpty() ? $items->implode('، ') : '—';
+                    })
+                    ->limit(45)
+                    ->tooltip(fn (TextColumn $column): ?string => $column->getState()),
                 TextColumn::make('appointments_count')
                     ->label('عدد الحجوزات')
                     ->counts('appointments')

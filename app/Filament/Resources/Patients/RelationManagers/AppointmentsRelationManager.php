@@ -8,6 +8,7 @@ use App\Support\SlotFormatter;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class AppointmentsRelationManager extends RelationManager
 {
@@ -19,13 +20,24 @@ class AppointmentsRelationManager extends RelationManager
     {
         return $table
             ->defaultSort('appointment_date', 'desc')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['doctor.specialty', 'items']))
             ->columns([
                 TextColumn::make('booking_code')
                     ->label('كود الحجز')
                     ->url(fn (Appointment $record): string => "/admin/appointments/{$record->id}")
                     ->extraAttributes(['dir' => 'ltr']),
                 TextColumn::make('type')->label('النوع')->badge(),
-                TextColumn::make('doctor.name')->label('الطبيب')->placeholder('معمل'),
+                TextColumn::make('doctor.specialty.name')
+                    ->label('التخصص')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('—'),
+                TextColumn::make('doctor.name')->label('الطبيب')->placeholder('معمل / سحب منزلي'),
+                TextColumn::make('items_summary')
+                    ->label('الخدمة / الكشف')
+                    ->getStateUsing(fn (Appointment $record): string => $record->items->pluck('item_name_snapshot')->implode('، ')
+                        ?: ($record->prosthetic_description ?: '—'))
+                    ->limit(35),
                 TextColumn::make('appointment_date')->label('التاريخ')->date('Y-m-d'),
                 TextColumn::make('slot_time')
                     ->label('الوقت')

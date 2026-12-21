@@ -253,3 +253,31 @@ test('queue_number starts at 1 per day and per specialty independently', functio
         ->and($a2->queue_number)->toBe(2)
         ->and($b1->queue_number)->toBe(1);
 });
+
+test('patients list displays specialty and service or consultation for each patient', function (): void {
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $spec = Specialty::query()->create(['name' => 'عظام', 'slug' => 'ortho-' . uniqid(), 'is_active' => true]);
+    $doc = Doctor::query()->create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. كريم',
+        'slug' => 'karim-' . uniqid(),
+        'title' => 'استشاري',
+        'fee_piasters' => 40000,
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doc->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+    }
+
+    $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+    app(\App\Services\BookingService::class)->createClinic($doc, $date, '17:00', 'عماد علي', '01099887766');
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Patients\Pages\ListPatients::class)
+        ->assertOk()
+        ->assertSee('عماد علي')
+        ->assertSee('عظام')
+        ->assertSee('كشف د. كريم');
+});
