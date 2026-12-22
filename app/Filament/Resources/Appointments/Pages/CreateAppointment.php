@@ -331,6 +331,14 @@ class CreateAppointment extends CreateRecord
                             ->options(PaymentMethod::class)
                             ->default(PaymentMethod::Cash->value)
                             ->live()
+                            ->helperText(function (Get $get): ?string {
+                                $val = $get('method') instanceof PaymentMethod ? $get('method')->value : $get('method');
+                                $transferPhone = Setting::getValue('payment_transfer_phone', '') ?: '01099979901';
+
+                                return in_array($val, [PaymentMethod::Wallet->value, PaymentMethod::Instapay->value], true)
+                                    ? "رقم المركز للتحويل (إنستاباي / فودافون كاش): {$transferPhone}"
+                                    : null;
+                            })
                             ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true))
                             ->required(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)),
                         TextInput::make('reference')

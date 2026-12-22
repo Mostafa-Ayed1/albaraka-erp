@@ -163,7 +163,23 @@ test('phone normalizer converts international and arabic-indic digits', function
     expect(PhoneNormalizer::normalize('+20 10 1234 5678'))->toBe('01012345678')
         ->and(PhoneNormalizer::normalize('٠١٠١٢٣٤٥٦٧٨'))->toBe('01012345678')
         ->and(PhoneNormalizer::normalize('0020-11-9876-5432'))->toBe('01198765432')
-        ->and(PhoneNormalizer::toWhatsApp('01012345678'))->toBe('201012345678');
+        ->and(PhoneNormalizer::normalize('1038949414'))->toBe('01038949414')
+        ->and(PhoneNormalizer::toWhatsApp('01012345678'))->toBe('201012345678')
+        ->and(PhoneNormalizer::toWhatsApp('1038949414'))->toBe('201038949414');
+});
+
+test('public home page shows 01038949414 as whatsapp number and prescription tab uses it', function (): void {
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('01038949414')
+        ->assertSee('https://wa.me/201038949414');
+
+    \Livewire\Livewire::test(\App\Livewire\PublicBookingForm::class)
+        ->call('setTab', 'prescription')
+        ->set('patientName', 'أحمد علي')
+        ->set('patientPhone', '01012345678')
+        ->call('submitPrescription')
+        ->assertSet('whatsappPrescriptionUrl', fn (?string $url): bool => is_string($url) && str_starts_with($url, 'https://wa.me/201038949414?text='));
 });
 
 test('authenticated staff can view printable thermal receipt for an appointment', function (): void {
@@ -280,4 +296,58 @@ test('patients list displays specialty and service or consultation for each pati
         ->assertSee('عماد علي')
         ->assertSee('عظام')
         ->assertSee('كشف د. كريم');
+});
+
+test('public booking supports cash on site, instapay, and vodafone cash on 01099979901', function (): void {
+    $spec = Specialty::query()->create(['name' => 'باطنة', 'slug' => 'int-' . uniqid(), 'is_active' => true]);
+    $doc = Doctor::query()->create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. طارق',
+        'slug' => 'tarek-' . uniqid(),
+        'title' => 'استشاري',
+        'fee_piasters' => 30000,
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doc->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+    }
+
+    $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+
+    \Livewire\Livewire::test(\App\Livewire\PublicBookingForm::class)
+        ->assertSee('نقدي في المكان')
+        ->assertSee('إنستاباي')
+        ->assertSee('فودافون كاش')
+        ->assertSee('01099979901')
+        ->set('specialtyId', $spec->id)
+        ->set('doctorId', $doc->id)
+        ->set('appointmentDate', $date)
+        ->set('slotTime', '17:00')
+        ->set('patientName', 'كريم محمد')
+        ->set('patientPhone', '01012345678')
+        ->set('preferredPaymentMethod', 'instapay')
+        ->set('paymentReferenceNote', 'IP-998877')
+        ->call('submitClinic')
+        ->assertHasNoErrors();
+
+    $appt = Appointment::query()->where('patient_name', 'كريم محمد')->firstOrFail();
+    expect($appt->preferred_payment_method)->toBe(\App\Enums\PaymentMethod::Instapay)
+        ->and($appt->payment_reference_note)->toBe('IP-998877')
+        ->and($appt->payment_status)->toBe(\App\Enums\PaymentStatus::Unpaid);
+
+    \Livewire\Livewire::test(\App\Livewire\PublicBookingForm::class)
+        ->set('specialtyId', $spec->id)
+        ->set('doctorId', $doc->id)
+        ->set('appointmentDate', $date)
+        ->set('slotTime', '17:30')
+        ->set('patientName', 'سامح علي')
+        ->set('patientPhone', '01022223333')
+        ->set('preferredPaymentMethod', 'cash')
+        ->set('paymentReferenceNote', 'IGNORED')
+        ->call('submitClinic')
+        ->assertHasNoErrors();
+
+    $cashAppt = Appointment::query()->where('patient_name', 'سامح علي')->firstOrFail();
+    expect($cashAppt->preferred_payment_method)->toBe(\App\Enums\PaymentMethod::Cash)
+        ->and($cashAppt->payment_reference_note)->toBeNull();
 });

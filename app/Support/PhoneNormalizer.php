@@ -24,6 +24,8 @@ final class PhoneNormalizer
             $digits = '0' . substr($digits, 4);
         } elseif (str_starts_with($digits, '20') && strlen($digits) === 12) {
             $digits = '0' . substr($digits, 2);
+        } elseif (preg_match('/^1[0125][0-9]{8}$/', $digits) === 1) {
+            $digits = '0' . $digits;
         }
 
         return $digits;

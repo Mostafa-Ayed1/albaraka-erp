@@ -89,6 +89,11 @@
         @yield('content')
     </main>
 
+    @php
+        $footerWaRaw = filled($settings['phone_whatsapp'] ?? '') ? $settings['phone_whatsapp'] : '01038949414';
+        $footerWaDisplay = \App\Support\PhoneNormalizer::normalize($footerWaRaw) ?: '01038949414';
+        $footerWaUrl = 'https://wa.me/' . \App\Support\PhoneNormalizer::toWhatsApp($footerWaDisplay);
+    @endphp
     <footer class="bg-secondary text-on-secondary border-t border-outline-strong mt-8">
         <div class="max-w-[1560px] mx-auto px-4 sm:px-8 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div class="flex items-center gap-3">
@@ -106,11 +111,19 @@
                             <a href="tel:0233835778" class="hover:text-on-secondary transition-colors">0233835778</a>
                             <span class="font-body text-label-sm opacity-80" dir="rtl">(أرضي)</span>
                         </div>
+                        <div class="flex items-center gap-1.5 mt-0.5">
+                            <span class="font-body text-label-sm opacity-90">واتساب:</span>
+                            <a href="{{ $footerWaUrl }}" target="_blank" rel="noopener noreferrer" class="hover:text-on-secondary underline" dir="ltr">{{ $footerWaDisplay }}</a>
+                        </div>
                     </div>
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
                 <a href="{{ route('privacy') }}" class="text-on-secondary-deep hover:underline">سياسة الخصوصية</a>
+                <a href="{{ $footerWaUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-success hover:bg-primary-hover text-on-primary transition-colors">
+                    <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chat</span>
+                    <span>واتساب</span>
+                </a>
                 <a href="{{ route('home') }}#booking" class="px-4 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary transition-colors">احجز كشفك الآن</a>
             </div>
         </div>

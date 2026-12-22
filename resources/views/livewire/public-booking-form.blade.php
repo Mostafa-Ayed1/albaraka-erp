@@ -110,6 +110,8 @@
                 @error('turnstileToken') <span class="sm:col-span-2 text-xs text-error">{{ $message }}</span> @enderror
             @endif
 
+            @include('livewire._booking-payment-choice')
+
             <div class="sm:col-span-2">
                 <button type="submit" wire:loading.attr="disabled"
                     class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold shadow-sm transition-colors">
@@ -201,6 +203,8 @@
                     @error('address') <span class="text-xs text-error">{{ $message }}</span> @enderror
                 </label>
             @endif
+
+            @include('livewire._booking-payment-choice')
 
             <div class="sm:col-span-2">
                 <button type="submit" wire:loading.attr="disabled"

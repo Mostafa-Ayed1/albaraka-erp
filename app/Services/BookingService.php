@@ -50,6 +50,8 @@ class BookingService
         ?string $notes = null,
         ?array $initialPayment = null,
         ?User $staff = null,
+        ?PaymentMethod $preferredPaymentMethod = null,
+        ?string $paymentReferenceNote = null,
     ): Appointment {
         $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
         if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
@@ -82,6 +84,8 @@ class BookingService
                 $notes,
                 $initialPayment,
                 $staff,
+                $preferredPaymentMethod,
+                $paymentReferenceNote,
             ): Appointment {
                 /** @var Doctor $lockedDoctor */
                 $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
@@ -130,6 +134,8 @@ class BookingService
                     'center_share_piasters' => $centerShare,
                     'paid_piasters' => 0,
                     'payment_status' => PaymentStatus::Unpaid,
+                    'preferred_payment_method' => $preferredPaymentMethod?->value,
+                    'payment_reference_note' => filled($paymentReferenceNote) ? trim($paymentReferenceNote) : null,
                     'pending_expires_at' => $isWalkin ? null : now()->addHours($holdHours),
                     'confirmed_at' => $isWalkin ? now() : null,
                     'confirmed_by' => $isWalkin ? $staff?->id : null,
@@ -192,6 +198,8 @@ class BookingService
         ?string $notes = null,
         ?array $initialPayment = null,
         ?User $staff = null,
+        ?PaymentMethod $preferredPaymentMethod = null,
+        ?string $paymentReferenceNote = null,
     ): Appointment {
         $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
         if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
@@ -246,6 +254,8 @@ class BookingService
                 $notes,
                 $initialPayment,
                 $staff,
+                $preferredPaymentMethod,
+                $paymentReferenceNote,
             ): Appointment {
                 /** @var Doctor $lockedDoctor */
                 $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
@@ -284,6 +294,8 @@ class BookingService
                     'consultation_center_share_piasters' => 0,
                     'paid_piasters' => 0,
                     'payment_status' => PaymentStatus::Unpaid,
+                    'preferred_payment_method' => $preferredPaymentMethod?->value,
+                    'payment_reference_note' => filled($paymentReferenceNote) ? trim($paymentReferenceNote) : null,
                     'pending_expires_at' => $isWalkin ? null : now()->addHours($holdHours),
                     'confirmed_at' => $isWalkin ? now() : null,
                     'confirmed_by' => $isWalkin ? $staff?->id : null,
@@ -341,6 +353,8 @@ class BookingService
         ?string $notes = null,
         ?array $initialPayment = null,
         ?User $staff = null,
+        ?PaymentMethod $preferredPaymentMethod = null,
+        ?string $paymentReferenceNote = null,
     ): Appointment {
         if (! in_array($type, [AppointmentType::Lab, AppointmentType::Home], true)) {
             throw ValidationException::withMessages([
@@ -412,6 +426,8 @@ class BookingService
             $notes,
             $initialPayment,
             $staff,
+            $preferredPaymentMethod,
+            $paymentReferenceNote,
         ): Appointment {
             $subtotal = $services->isNotEmpty()
                 ? (int) $services->sum('price_piasters')
@@ -441,6 +457,8 @@ class BookingService
                 'total_piasters' => $total,
                 'paid_piasters' => 0,
                 'payment_status' => PaymentStatus::Unpaid,
+                'preferred_payment_method' => $preferredPaymentMethod?->value,
+                'payment_reference_note' => filled($paymentReferenceNote) ? trim($paymentReferenceNote) : null,
                 'pending_expires_at' => $isWalkin ? null : now()->addHours($holdHours),
                 'confirmed_at' => $isWalkin ? now() : null,
                 'confirmed_by' => $isWalkin ? $staff?->id : null,

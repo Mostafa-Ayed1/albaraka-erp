@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\AppointmentType;
+use App\Enums\PaymentMethod;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Setting;
@@ -34,6 +35,8 @@ class BookingController extends Controller
             'patient_name' => ['required', 'string', 'min:2', 'max:120'],
             'patient_phone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'notes' => ['nullable', 'string', 'max:500'],
+            'preferred_payment_method' => ['nullable', 'in:cash,instapay,wallet'],
+            'payment_reference_note' => ['nullable', 'string', 'max:120'],
         ]);
 
         $this->enforcePerPhonePendingLimit($validated['patient_phone']);
@@ -48,6 +51,12 @@ class BookingController extends Controller
             $validated['patient_phone'],
             AppointmentSource::Website,
             $validated['notes'] ?? null,
+            null,
+            null,
+            filled($validated['preferred_payment_method'] ?? null)
+                ? PaymentMethod::from($validated['preferred_payment_method'])
+                : null,
+            $validated['payment_reference_note'] ?? null,
         );
 
         return $this->bookingResponse($request, $appointment);
@@ -71,6 +80,8 @@ class BookingController extends Controller
             'patient_phone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'address' => ['required_if:type,home', 'nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'preferred_payment_method' => ['nullable', 'in:cash,instapay,wallet'],
+            'payment_reference_note' => ['nullable', 'string', 'max:120'],
         ]);
 
         $this->enforcePerPhonePendingLimit($validated['patient_phone']);
@@ -85,6 +96,12 @@ class BookingController extends Controller
             $validated['address'] ?? null,
             AppointmentSource::Website,
             $validated['notes'] ?? null,
+            null,
+            null,
+            filled($validated['preferred_payment_method'] ?? null)
+                ? PaymentMethod::from($validated['preferred_payment_method'])
+                : null,
+            $validated['payment_reference_note'] ?? null,
         );
 
         return $this->bookingResponse($request, $appointment);

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\AppointmentType;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,8 @@ class Appointment extends Model
         'center_share_piasters',
         'paid_piasters',
         'payment_status',
+        'preferred_payment_method',
+        'payment_reference_note',
         'pending_expires_at',
         'confirmed_at',
         'confirmed_by',
@@ -63,6 +66,7 @@ class Appointment extends Model
             'source' => AppointmentSource::class,
             'status' => AppointmentStatus::class,
             'payment_status' => PaymentStatus::class,
+            'preferred_payment_method' => PaymentMethod::class,
             'appointment_date' => 'date',
             'queue_number' => 'integer',
             'subtotal_piasters' => 'integer',

@@ -10,6 +10,7 @@ use App\Enums\PaymentMethod;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\Doctor;
+use App\Models\Setting;
 use App\Services\BookingService;
 use App\Services\DentalLabService;
 use App\Services\PaymentService;
@@ -55,6 +56,11 @@ class AppointmentActions
                 $itemsList = $record->items
                     ->map(fn ($item): string => e($item->item_name_snapshot) . ' (' . Money::format($item->line_total_piasters) . ')')
                     ->implode('<br>');
+                $transferPhone = Setting::getValue('payment_transfer_phone', '') ?: '01099979901';
+                $preferredLabel = $record->preferred_payment_method?->getLabel() ?? 'غير محدد';
+                if (filled($record->payment_reference_note)) {
+                    $preferredLabel .= ' — مرجع: ' . $record->payment_reference_note;
+                }
 
                 return [
                     Section::make('ملخص الحجز')
@@ -76,6 +82,10 @@ class AppointmentActions
                                 ->content(fn (): HtmlString => new HtmlString(
                                     '<span class="text-lg font-bold text-primary">' . e(Money::format($record->total_piasters)) . '</span>'
                                 )),
+                            Placeholder::make('summary_preferred_payment')
+                                ->label('اختيار المريض للدفع')
+                                ->content($preferredLabel)
+                                ->columnSpanFull(),
                             Placeholder::make('summary_items')
                                 ->label('البنود')
                                 ->content(fn (): HtmlString => new HtmlString($itemsList ?: '—'))
@@ -125,13 +135,21 @@ class AppointmentActions
                             Select::make('method')
                                 ->label('طريقة الدفع')
                                 ->options(PaymentMethod::class)
-                                ->default(PaymentMethod::Cash->value)
+                                ->default($record->preferred_payment_method?->value ?? PaymentMethod::Cash->value)
                                 ->live()
+                                ->helperText(function (Get $get) use ($transferPhone): ?string {
+                                    $val = $get('method') instanceof PaymentMethod ? $get('method')->value : $get('method');
+
+                                    return in_array($val, [PaymentMethod::Wallet->value, PaymentMethod::Instapay->value], true)
+                                        ? "رقم المركز للتحويل (إنستاباي / فودافون كاش): {$transferPhone}"
+                                        : null;
+                                })
                                 ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true))
                                 ->required(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)),
 
                             TextInput::make('reference')
                                 ->label('رقم العملية / المرجع')
+                                ->default($record->payment_reference_note)
                                 ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)
                                     && filled($get('method'))
                                     && (($get('method') instanceof PaymentMethod ? $get('method')->value : $get('method')) !== PaymentMethod::Cash->value))
@@ -272,9 +290,17 @@ class AppointmentActions
                 Select::make('method')
                     ->label('طريقة الدفع')
                     ->options(PaymentMethod::class)
-                    ->default(PaymentMethod::Cash->value)
+                    ->default($record->preferred_payment_method?->value ?? PaymentMethod::Cash->value)
                     ->required()
-                    ->live(),
+                    ->live()
+                    ->helperText(function (Get $get): ?string {
+                        $val = $get('method') instanceof PaymentMethod ? $get('method')->value : $get('method');
+                        $transferPhone = Setting::getValue('payment_transfer_phone', '') ?: '01099979901';
+
+                        return in_array($val, [PaymentMethod::Wallet->value, PaymentMethod::Instapay->value], true)
+                            ? "رقم المركز للتحويل (إنستاباي / فودافون كاش): {$transferPhone}"
+                            : null;
+                    }),
                 TextInput::make('reference')
                     ->label('رقم العملية / المرجع')
                     ->visible(fn (Get $get): bool => filled($get('method')) && (($get('method') instanceof PaymentMethod ? $get('method')->value : $get('method')) !== PaymentMethod::Cash->value))

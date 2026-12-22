@@ -103,6 +103,13 @@ class AppointmentResource extends Resource
                             ->label('المتبقي')
                             ->formatStateUsing(fn (int $state): string => Money::format($state))
                             ->color(fn (int $state): string => $state > 0 ? 'danger' : 'success'),
+                        TextEntry::make('preferred_payment_method')
+                            ->label('طريقة الدفع المختارة')
+                            ->badge()
+                            ->placeholder('—'),
+                        TextEntry::make('payment_reference_note')
+                            ->label('مرجع / رقم التحويل من المريض')
+                            ->placeholder('—'),
                         TextEntry::make('dentalLab.name')
                             ->label('شركة التركيبات')
                             ->visible(fn (Appointment $record): bool => $record->dental_lab_id !== null),
@@ -213,6 +220,11 @@ class AppointmentResource extends Resource
                 TextColumn::make('payment_status')
                     ->label('الدفع')
                     ->badge(),
+                TextColumn::make('preferred_payment_method')
+                    ->label('طريقة الحجز')
+                    ->badge()
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->label('الحالة')
                     ->badge(),

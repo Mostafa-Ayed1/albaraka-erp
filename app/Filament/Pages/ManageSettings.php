@@ -46,6 +46,7 @@ class ManageSettings extends Page implements HasSchemas
             'topbar_message' => Setting::getValue('topbar_message', ''),
             'phone_booking' => Setting::getValue('phone_booking', ''),
             'phone_whatsapp' => Setting::getValue('phone_whatsapp', ''),
+            'payment_transfer_phone' => Setting::getValue('payment_transfer_phone', ''),
             'email' => Setting::getValue('email', ''),
             'address' => Setting::getValue('address', ''),
             'working_hours' => Setting::getValue('working_hours', ''),
@@ -78,6 +79,10 @@ class ManageSettings extends Page implements HasSchemas
                             ->maxLength(160),
                         TextInput::make('phone_whatsapp')
                             ->label('رقم واتساب المركز')
+                            ->maxLength(30),
+                        TextInput::make('payment_transfer_phone')
+                            ->label('رقم إنستاباي وفودافون كاش للدفع')
+                            ->placeholder('01099979901')
                             ->maxLength(30),
                         TextInput::make('email')
                             ->label('البريد الإلكتروني')
@@ -151,6 +156,7 @@ class ManageSettings extends Page implements HasSchemas
         Setting::setValue('topbar_message', $state['topbar_message'] ?? '');
         Setting::setValue('phone_booking', $state['phone_booking'] ?? '');
         Setting::setValue('phone_whatsapp', $state['phone_whatsapp'] ?? '');
+        Setting::setValue('payment_transfer_phone', $state['payment_transfer_phone'] ?? '');
         Setting::setValue('email', $state['email'] ?? '');
         Setting::setValue('address', $state['address'] ?? '');
         Setting::setValue('working_hours', $state['working_hours'] ?? '');

@@ -14,6 +14,7 @@ class SettingsSeeder extends Seeder
             'topbar_message' => '',
             'phone_booking' => '',
             'phone_whatsapp' => '',
+            'payment_transfer_phone' => '',
             'email' => '',
             'address' => '',
             'working_hours' => '',

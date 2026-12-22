@@ -18,6 +18,11 @@
 @endpush
 
 @section('content')
+    @php
+        $waRaw = filled($settings['phone_whatsapp'] ?? '') ? $settings['phone_whatsapp'] : '01038949414';
+        $waDisplay = \App\Support\PhoneNormalizer::normalize($waRaw) ?: '01038949414';
+        $waUrl = 'https://wa.me/' . \App\Support\PhoneNormalizer::toWhatsApp($waDisplay);
+    @endphp
     {{-- CENTERED HERO BRAND HEADER --}}
     <div class="text-center flex flex-col items-center gap-2 pt-2">
         <div class="font-headline text-3xl sm:text-5xl font-extrabold text-primary tracking-tight leading-tight">
@@ -48,6 +53,10 @@
                 <a href="#booking" class="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-lg shadow-sm transition-colors">
                     <span class="material-symbols-outlined text-[20px]" aria-hidden="true">event_available</span>
                     <span>احجز كشفك الآن</span>
+                </a>
+                <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-success hover:bg-primary-hover text-on-primary font-label text-label-lg shadow-sm transition-colors">
+                    <span class="material-symbols-outlined text-[20px]" aria-hidden="true">chat</span>
+                    <span>واتساب: <span class="font-latin" dir="ltr">{{ $waDisplay }}</span></span>
                 </a>
                 <a href="#about" class="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-surface-card hover:bg-surface-subtle text-on-surface border border-outline-strong font-label text-label-lg transition-colors">
                     <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">photo_library</span>
@@ -407,6 +416,11 @@
                         </div>
                     </div>
                 </div>
+                <div class="flex items-center gap-2 text-on-surface-subtle">
+                    <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">chat</span>
+                    <span class="font-label text-label-md text-on-surface">واتساب:</span>
+                    <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer" class="font-latin text-latin-md text-success hover:underline tabular-nums" dir="ltr">{{ $waDisplay }}</a>
+                </div>
             </div>
         </div>
 
@@ -445,6 +459,13 @@
                             <span class="font-body text-label-sm text-on-surface-muted" dir="rtl">(أرضي)</span>
                         </div>
                     </div>
+                </div>
+                <div class="p-3 rounded-md bg-surface-subtle border border-outline flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-label text-label-md text-on-surface">واتساب المركز</span>
+                    <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 font-latin text-latin-md text-success hover:underline tabular-nums" dir="ltr">
+                        <span>{{ $waDisplay }}</span>
+                        <span class="font-body text-label-sm px-2 py-0.5 rounded bg-success-container text-on-success-container" dir="rtl">محادثة واتساب</span>
+                    </a>
                 </div>
             </div>
         </div>

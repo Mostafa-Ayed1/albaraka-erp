@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\AppointmentType;
+use App\Enums\PaymentMethod;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Service;
@@ -41,6 +42,8 @@ class PublicBookingForm extends Component
     public string $patientName = '';
     public string $patientPhone = '';
     public string $notes = '';
+    public string $preferredPaymentMethod = 'cash'; // cash | instapay | wallet
+    public string $paymentReferenceNote = '';
 
     // Anti-spam
     public string $websiteUrl = ''; // honeypot
@@ -143,6 +146,8 @@ class PublicBookingForm extends Component
             'patientName' => ['required', 'string', 'min:2', 'max:120'],
             'patientPhone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'notes' => ['nullable', 'string', 'max:500'],
+            'preferredPaymentMethod' => ['required', 'in:cash,instapay,wallet'],
+            'paymentReferenceNote' => ['nullable', 'string', 'max:120'],
         ], [
             'doctorId.required' => 'اختر الطبيب.',
             'appointmentDate.required' => 'اختر التاريخ.',
@@ -155,6 +160,7 @@ class PublicBookingForm extends Component
         $this->enforcePerPhonePendingLimit($this->patientPhone);
 
         $doctor = Doctor::query()->where('is_available', true)->findOrFail($this->doctorId);
+        $preferredMethod = PaymentMethod::from($this->preferredPaymentMethod);
 
         $appointment = $bookingService->createClinic(
             $doctor,
@@ -164,12 +170,19 @@ class PublicBookingForm extends Component
             $this->patientPhone,
             AppointmentSource::Website,
             $this->notes,
+            null,
+            null,
+            $preferredMethod,
+            $preferredMethod === PaymentMethod::Cash ? null : $this->paymentReferenceNote,
         );
 
         $this->confirmedBookingCode = $appointment->booking_code;
         $this->confirmedTotalFormatted = Money::format($appointment->total_piasters);
-        $this->confirmedMessage = 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد عند الحضور أو حسب ما يتفق عليه الاستقبال.';
+        $this->confirmedMessage = $preferredMethod === PaymentMethod::Cash
+            ? 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد نقدي عند الحضور أو حسب ما يتفق عليه الاستقبال.'
+            : "طلبك بانتظار تأكيد الاستقبال — يرجى إتمام التحويل عبر {$preferredMethod->getLabel()} على رقم {$this->transferPhone} وهيتواصل معاك فريقنا لتأكيد الموعد.";
         $this->slotTime = '';
+        $this->paymentReferenceNote = '';
     }
 
     public function submitLab(BookingService $bookingService): void
@@ -189,6 +202,8 @@ class PublicBookingForm extends Component
             'patientPhone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'address' => ['required_if:labMode,home', 'nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'preferredPaymentMethod' => ['required', 'in:cash,instapay,wallet'],
+            'paymentReferenceNote' => ['nullable', 'string', 'max:120'],
         ], [
             'selectedServiceIds.required' => 'اختر تحليل أو باقة واحدة على الأقل.',
             'selectedServiceIds.min' => 'اختر تحليل أو باقة واحدة على الأقل.',
@@ -200,6 +215,8 @@ class PublicBookingForm extends Component
 
         $this->enforcePerPhonePendingLimit($this->patientPhone);
 
+        $preferredMethod = PaymentMethod::from($this->preferredPaymentMethod);
+
         $appointment = $bookingService->createLab(
             AppointmentType::from($this->labMode),
             $this->selectedServiceIds,
@@ -210,11 +227,18 @@ class PublicBookingForm extends Component
             $this->address,
             AppointmentSource::Website,
             $this->notes,
+            null,
+            null,
+            $preferredMethod,
+            $preferredMethod === PaymentMethod::Cash ? null : $this->paymentReferenceNote,
         );
 
         $this->confirmedBookingCode = $appointment->booking_code;
         $this->confirmedTotalFormatted = Money::format($appointment->total_piasters);
-        $this->confirmedMessage = 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد عند الحضور أو حسب ما يتفق عليه الاستقبال.';
+        $this->confirmedMessage = $preferredMethod === PaymentMethod::Cash
+            ? 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد نقدي عند الحضور أو حسب ما يتفق عليه الاستقبال.'
+            : "طلبك بانتظار تأكيد الاستقبال — يرجى إتمام التحويل عبر {$preferredMethod->getLabel()} على رقم {$this->transferPhone} وهيتواصل معاك فريقنا لتأكيد الموعد.";
+        $this->paymentReferenceNote = '';
     }
 
     public function submitPrescription(): void
@@ -233,6 +257,9 @@ class PublicBookingForm extends Component
         ]);
 
         $waNumber = Setting::getValue('phone_whatsapp', '');
+        if (blank($waNumber)) {
+            $waNumber = '01038949414';
+        }
         $waFormatted = PhoneNormalizer::toWhatsApp((string) $waNumber);
 
         $text = implode("\n", array_filter([
@@ -355,6 +382,13 @@ class PublicBookingForm extends Component
         $this->whatsappPrescriptionUrl = null;
     }
 
+    public function getTransferPhoneProperty(): string
+    {
+        $configured = (string) Setting::getValue('payment_transfer_phone', '');
+
+        return filled($configured) ? $configured : '01099979901';
+    }
+
     public function render()
     {
         return view('livewire.public-booking-form', [
@@ -365,6 +399,7 @@ class PublicBookingForm extends Component
             'labTotalFormatted' => $this->labTotalFormatted,
             'maxFastingHours' => $this->maxFastingHours,
             'homeVisitFeeFormatted' => Money::format(max(0, Setting::getInt('home_visit_fee_piasters', 0))),
+            'transferPhone' => $this->transferPhone,
             'maxDate' => now('Africa/Cairo')->addDays(max(1, Setting::getInt('booking_max_days_ahead', 30)))->toDateString(),
             'minDate' => now('Africa/Cairo')->toDateString(),
             'turnstileEnabled' => TurnstileVerifier::isEnabled(),
