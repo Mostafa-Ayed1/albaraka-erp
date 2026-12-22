@@ -21,6 +21,8 @@ class DentalLabService
 
     public const LAB_DOCTOR_COMMISSION_PERCENT = 25;
 
+    public const EMERGENCY_DOCTOR_COMMISSION_PERCENT = 50;
+
     public function applyDentalSettlement(
         Appointment $appointment,
         int $invoiceTotalPiasters,
@@ -260,6 +262,96 @@ class DentalLabService
                 ->log($labMode ? 'updated_lab_settlement' : 'updated_dental_settlement');
 
             return $locked->fresh(['doctor', 'dentalLab', 'items', 'payments']);
+        });
+    }
+
+    public function applyEmergencySettlement(
+        Appointment $appointment,
+        int $invoiceTotalPiasters,
+        int $suppliesCostPiasters,
+        ?Doctor $doctor,
+        User $by,
+    ): Appointment {
+        if (! $by->can('appointments.manage_prosthetics')) {
+            throw new AuthorizationException('ليس لديك صلاحية تعديل تسوية الطوارئ والمستلزمات.');
+        }
+
+        if ($invoiceTotalPiasters < 0 || $suppliesCostPiasters < 0) {
+            throw ValidationException::withMessages([
+                'amount' => 'المبالغ يجب أن تكون صفر أو أكبر.',
+            ]);
+        }
+
+        if ($suppliesCostPiasters > $invoiceTotalPiasters) {
+            throw ValidationException::withMessages([
+                'supplies_cost' => 'مبلغ المستلزمات لا يمكن أن يكون أكبر من إجمالي الفاتورة.',
+            ]);
+        }
+
+        return DB::transaction(function () use (
+            $appointment,
+            $invoiceTotalPiasters,
+            $suppliesCostPiasters,
+            $doctor,
+            $by,
+        ): Appointment {
+            /** @var Appointment $locked */
+            $locked = Appointment::query()->with('doctor.specialty')->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === AppointmentStatus::Cancelled) {
+                throw ValidationException::withMessages([
+                    'status' => 'لا يمكن تعديل حجز ملغي.',
+                ]);
+            }
+
+            if ($invoiceTotalPiasters < $locked->paid_piasters) {
+                throw ValidationException::withMessages([
+                    'invoice_total' => 'إجمالي الفاتورة أقل من المبلغ المدفوع بالفعل من المريض.',
+                ]);
+            }
+
+            if ($doctor) {
+                $locked->setRelation('doctor', $doctor->loadMissing('specialty'));
+                $locked->doctor_id = $doctor->id;
+            }
+
+            $netProfit = max(0, $invoiceTotalPiasters - $suppliesCostPiasters);
+            $hasDoctor = $locked->doctor_id !== null;
+            $doctorShare = $hasDoctor ? intdiv(($netProfit * self::EMERGENCY_DOCTOR_COMMISSION_PERCENT) + 50, 100) : 0;
+            $centerShare = $netProfit - $doctorShare;
+
+            $newPaymentStatus = match (true) {
+                $locked->paid_piasters <= 0 => PaymentStatus::Unpaid,
+                $locked->paid_piasters >= $invoiceTotalPiasters => PaymentStatus::Paid,
+                default => PaymentStatus::Partial,
+            };
+
+            $locked->forceFill([
+                'subtotal_piasters' => max(0, $invoiceTotalPiasters - $locked->home_visit_fee_piasters),
+                'total_piasters' => $invoiceTotalPiasters,
+                'payment_status' => $newPaymentStatus,
+                'consultation_fee_piasters' => 0,
+                'consultation_commission_percent' => null,
+                'consultation_doctor_share_piasters' => 0,
+                'consultation_center_share_piasters' => 0,
+                'supplies_cost_piasters' => $suppliesCostPiasters,
+                'doctor_commission_percent' => $hasDoctor ? self::EMERGENCY_DOCTOR_COMMISSION_PERCENT : null,
+                'doctor_share_piasters' => $doctorShare,
+                'center_share_piasters' => $centerShare,
+            ])->save();
+
+            activity()
+                ->performedOn($locked)
+                ->causedBy($by)
+                ->withProperties([
+                    'invoice_total_piasters' => $invoiceTotalPiasters,
+                    'supplies_cost_piasters' => $suppliesCostPiasters,
+                    'doctor_share_piasters' => $doctorShare,
+                    'center_share_piasters' => $centerShare,
+                ])
+                ->log('updated_emergency_settlement');
+
+            return $locked->fresh(['doctor', 'items', 'payments']);
         });
     }
 

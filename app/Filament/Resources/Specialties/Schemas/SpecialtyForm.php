@@ -22,8 +22,9 @@ class SpecialtyForm
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Set $set, ?string $state, ?string $operation) => $operation === 'create' ? $set('slug', Str::slug((string) $state)) : null),
                 TextInput::make('slug')
-                    ->label('الرابط (Slug)')
-                    ->required()
+                    ->label('الرابط (Slug) — اختياري')
+                    ->placeholder('يُنشأ تلقائياً إذا تُرك فارغاً')
+                    ->nullable()
                     ->unique(ignoreRecord: true)
                     ->maxLength(120),
                 TextInput::make('icon')

@@ -32,7 +32,9 @@
                         <h2 class="font-title text-base font-bold text-on-surface">
                             <a href="{{ route('doctors.show', $doctor) }}" class="hover:text-primary">{{ $doctor->name }}</a>
                         </h2>
-                        <p class="text-xs text-on-surface-subtle">{{ $doctor->title }}</p>
+                        @if(filled($doctor->title))
+                            <p class="text-xs text-on-surface-subtle">{{ $doctor->title }}</p>
+                        @endif
                         <div class="text-xs text-on-surface-muted mt-auto pt-2 border-t border-outline flex items-center justify-between">
                             <span>{{ $doctor->scheduleText() }}</span>
                             <span class="font-bold text-primary">{{ $doctor->feeFormatted() }}</span>

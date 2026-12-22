@@ -1,7 +1,7 @@
 @extends('layouts.public')
 
 @section('title', "{$doctor->name} — {$doctor->specialty?->name} | مركز البركة الطبي")
-@section('meta_description', $doctor->bio ?: "{$doctor->name} — {$doctor->title} في مركز البركة الطبي.")
+@section('meta_description', $doctor->bio ?: ($doctor->title ? "{$doctor->name} — {$doctor->title} في مركز البركة الطبي." : "{$doctor->name} — {$doctor->specialty?->name} في مركز البركة الطبي."))
 
 @push('schema')
 @php
@@ -31,7 +31,9 @@
             <div class="md:col-span-8 flex flex-col gap-3">
                 <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-bold">{{ $doctor->specialty?->name }}</span>
                 <h1 class="font-headline text-2xl font-extrabold text-on-surface">{{ $doctor->name }}</h1>
-                <p class="text-sm font-bold text-on-surface-subtle">{{ $doctor->title }}</p>
+                @if(filled($doctor->title))
+                    <p class="text-sm font-bold text-on-surface-subtle">{{ $doctor->title }}</p>
+                @endif
                 @if($doctor->bio)
                     <p class="text-sm text-on-surface-subtle leading-relaxed">{{ $doctor->bio }}</p>
                 @endif

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SlugGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -22,6 +23,15 @@ class Specialty extends Model
         'is_active',
         'sort_order',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $specialty): void {
+            if (blank($specialty->slug)) {
+                $specialty->slug = SlugGenerator::uniqueFor($specialty, (string) $specialty->name, 'specialty');
+            }
+        });
+    }
 
     protected function casts(): array
     {

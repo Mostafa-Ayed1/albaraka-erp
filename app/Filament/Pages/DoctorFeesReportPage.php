@@ -117,7 +117,7 @@ class DoctorFeesReportPage extends Page
                 specialties.name as specialty_name,
                 specialties.default_commission_percent as specialty_commission_percent,
                 COALESCE(SUM(appointments.total_piasters), 0) as gross_piasters,
-                COALESCE(SUM(appointments.prosthetic_cost_piasters), 0) as lab_deduction_piasters,
+                COALESCE(SUM(appointments.prosthetic_cost_piasters + appointments.supplies_cost_piasters), 0) as lab_deduction_piasters,
                 COALESCE(SUM(appointments.doctor_share_piasters), 0) as due_piasters'
             )
             ->groupBy(
@@ -171,7 +171,7 @@ class DoctorFeesReportPage extends Page
                 'الدكتور',
                 'التخصص',
                 'إجمالي الإيراد (ج.م)',
-                'خصومات المعامل (ج.م)',
+                'خصومات المعامل والمستلزمات (ج.م)',
                 'الصافي (ج.م)',
                 'النسبة',
                 'المستحق (ج.م)',

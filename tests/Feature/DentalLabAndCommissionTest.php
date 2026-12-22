@@ -386,3 +386,75 @@ test('walkin lab appointment via CreateAppointment supports internal and externa
 
     expect($externalLab->fresh()->balance_piasters)->toBe(60000);
 });
+
+test('emergency clinic deducts supplies cost first and splits remaining 50/50 between doctor and center', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $spec = Specialty::query()->create([
+        'name' => 'الطوارئ',
+        'slug' => 'emergency',
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. محمد فهمي',
+        'slug' => 'doc-em-' . uniqid(),
+        'title' => 'أخصائي طوارئ',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+
+    $date = Carbon::now('Africa/Cairo')->toDateString();
+
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Emergency->value,
+            'doctor_id' => $doctor->id,
+            'emergency_price_egp' => '500',
+            'supplies_cost_egp' => '100',
+            'emergency_description' => 'غيار وخياطة جرح',
+            'appointment_date' => $date,
+            'slot_time' => '18:00',
+            'patient_name' => 'محمود سعيد',
+            'patient_phone' => '01055556666',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $appt = \App\Models\Appointment::query()->latest('id')->firstOrFail();
+
+    expect($appt->type)->toBe(AppointmentType::Emergency)
+        ->and($appt->total_piasters)->toBe(50000)
+        ->and($appt->supplies_cost_piasters)->toBe(10000)
+        ->and($appt->doctor_commission_percent)->toBe(50)
+        ->and($appt->doctor_share_piasters)->toBe(20000) // 50% of (500 - 100)
+        ->and($appt->center_share_piasters)->toBe(20000); // 50% of (500 - 100)
+
+    // Adjusting supplies cost updates 50/50 shares cleanly
+    $settled = app(DentalLabService::class)->applyEmergencySettlement(
+        $appt,
+        50000,
+        20000, // supplies raised to 200 EGP -> net 300 -> 150 each
+        $doctor,
+        $owner,
+    );
+
+    expect($settled->supplies_cost_piasters)->toBe(20000)
+        ->and($settled->doctor_share_piasters)->toBe(15000)
+        ->and($settled->center_share_piasters)->toBe(15000);
+
+    // Doctor fees report shows supplies deduction & updated due
+    Livewire::test(\App\Filament\Pages\DoctorFeesReportPage::class)
+        ->assertOk()
+        ->assertSee('د. محمد فهمي')
+        ->assertSee('500.00')
+        ->assertSee('200.00')
+        ->assertSee('300.00')
+        ->assertSee('50.00%')
+        ->assertSee('150.00');
+});

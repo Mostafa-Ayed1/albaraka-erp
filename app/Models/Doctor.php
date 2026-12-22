@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Money;
 use App\Support\SlotFormatter;
+use App\Support\SlugGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -26,6 +27,15 @@ class Doctor extends Model
         'commission_percent',
         'is_available',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $doctor): void {
+            if (blank($doctor->slug)) {
+                $doctor->slug = SlugGenerator::uniqueFor($doctor, (string) $doctor->name, 'doctor');
+            }
+        });
+    }
 
     protected function casts(): array
     {

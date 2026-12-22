@@ -932,4 +932,118 @@ class AppointmentActions
                 );
             });
     }
+
+    public static function manageEmergency(): Action
+    {
+        return Action::make('manage_emergency')
+            ->label('المستلزمات وتسوية الطوارئ')
+            ->color('danger')
+            ->icon(Heroicon::OutlinedHeart)
+            ->visible(function (Appointment $record): bool {
+                if ($record->status === AppointmentStatus::Cancelled) {
+                    return false;
+                }
+                if (! (auth()->user()?->can('appointments.manage_prosthetics') ?? false)) {
+                    return false;
+                }
+                if ($record->type === AppointmentType::Emergency) {
+                    return true;
+                }
+                $record->loadMissing('doctor.specialty');
+
+                return $record->doctor?->specialty?->slug === 'emergency'
+                    || str_contains((string) $record->doctor?->specialty?->name, 'طوارئ');
+            })
+            ->modalHeading(fn (Appointment $record): string => "تسوية الطوارئ والمستلزمات — {$record->booking_code}")
+            ->modalWidth('2xl')
+            ->modalSubmitActionLabel('حفظ التسوية')
+            ->modalCancelActionLabel('رجوع')
+            ->schema(function (Appointment $record): array {
+                $record->loadMissing('doctor.specialty');
+
+                return [
+                    Select::make('doctor_id')
+                        ->label('الطبيب (اختياري — للنسبة 50%)')
+                        ->options(fn (): array => Doctor::query()->where('is_available', true)->orderBy('name')->pluck('name', 'id')->all())
+                        ->searchable()
+                        ->preload()
+                        ->default($record->doctor_id)
+                        ->live(),
+
+                    Select::make('invoice_total_egp')
+                        ->label('إجمالي المبلغ من المريض (ج.م)')
+                        ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->total_piasters))
+                        ->searchable()
+                        ->optionsLimit(1000)
+                        ->default(Money::toEgpInput($record->total_piasters))
+                        ->required()
+                        ->live(),
+
+                    Select::make('supplies_cost_egp')
+                        ->label('مبلغ المستلزمات المخصوم أولاً (ج.م)')
+                        ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->supplies_cost_piasters))
+                        ->searchable()
+                        ->optionsLimit(1000)
+                        ->default(Money::toEgpInput($record->supplies_cost_piasters))
+                        ->required()
+                        ->live()
+                        ->rules([
+                            fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
+                                $total = Money::toPiasters($get('invoice_total_egp'));
+                                $supplies = Money::toPiasters($value);
+                                if ($supplies < 0) {
+                                    $fail('مبلغ المستلزمات لا يمكن أن يكون سالباً.');
+                                } elseif ($supplies > $total) {
+                                    $fail('مبلغ المستلزمات أكبر من إجمالي الفاتورة.');
+                                }
+                            },
+                        ]),
+
+                    Placeholder::make('emergency_split_preview')
+                        ->label('ملخص التوزيع (50% دكتور / 50% مركز)')
+                        ->content(function (Get $get): HtmlString {
+                            $total = Money::toPiasters($get('invoice_total_egp'));
+                            $supplies = min($total, max(0, Money::toPiasters($get('supplies_cost_egp'))));
+                            $net = max(0, $total - $supplies);
+                            $hasDoctor = filled($get('doctor_id'));
+                            $docShare = $hasDoctor ? intdiv(($net * 50) + 50, 100) : 0;
+                            $centerShare = $net - $docShare;
+
+                            return new HtmlString(
+                                'الصافي بعد المستلزمات: <strong>' . e(Money::format($net)) . '</strong> · '
+                                . 'نصيب الطبيب (50%): <strong>' . e(Money::format($docShare)) . '</strong> · '
+                                . 'نصيب المركز: <strong>' . e(Money::format($centerShare)) . '</strong>'
+                            );
+                        }),
+                ];
+            })
+            ->action(function (Appointment $record, array $data, Action $action): void {
+                $doctor = filled($data['doctor_id'] ?? null)
+                    ? Doctor::query()->find($data['doctor_id'])
+                    : null;
+
+                try {
+                    app(DentalLabService::class)->applyEmergencySettlement(
+                        $record,
+                        Money::toPiasters($data['invoice_total_egp'] ?? 0),
+                        Money::toPiasters($data['supplies_cost_egp'] ?? 0),
+                        $doctor,
+                        auth()->user(),
+                    );
+                } catch (ValidationException $e) {
+                    Notification::make()
+                        ->title(collect($e->errors())->flatten()->first() ?? 'تعذر حفظ تسوية الطوارئ')
+                        ->danger()
+                        ->send();
+                    $action->halt();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('تم حفظ تسوية الطوارئ والمستلزمات بنجاح')
+                    ->success()
+                    ->send();
+            });
+    }
 }

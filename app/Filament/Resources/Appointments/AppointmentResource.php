@@ -117,9 +117,13 @@ class AppointmentResource extends Resource
                             ->label('وصف التركيبة')
                             ->visible(fn (Appointment $record): bool => filled($record->prosthetic_description)),
                         TextEntry::make('prosthetic_cost_piasters')
-                            ->label('سعر التركيبة')
+                            ->label('سعر التركيبة / المعمل الخارجي')
                             ->formatStateUsing(fn (int $state): string => Money::format($state))
                             ->visible(fn (Appointment $record): bool => $record->prosthetic_cost_piasters > 0),
+                        TextEntry::make('supplies_cost_piasters')
+                            ->label('مبلغ المستلزمات المخصوم أولاً')
+                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->visible(fn (Appointment $record): bool => $record->supplies_cost_piasters > 0),
                         TextEntry::make('consultation_doctor_share_piasters')
                             ->label('نصيب الطبيب من الكشف')
                             ->formatStateUsing(fn (int $state, Appointment $record): string => Money::format($state) . ($record->consultation_commission_percent ? " ({$record->consultation_commission_percent}%)" : ''))

@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\Doctors\Schemas;
 
+use App\Models\Doctor;
+use App\Models\Specialty;
 use App\Support\Money;
+use App\Support\SlotFormatter;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -10,6 +13,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
@@ -28,6 +32,14 @@ class DoctorForm
                             ->relationship('specialty', 'name')
                             ->searchable()
                             ->preload()
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
+                                if (self::isEmergencySpecialty($state)) {
+                                    $set('fee_piasters', '0');
+                                } elseif ($get('fee_piasters') === '0') {
+                                    $set('fee_piasters', null);
+                                }
+                            })
                             ->required(),
                         TextInput::make('name')
                             ->label('اسم الطبيب')
@@ -36,22 +48,26 @@ class DoctorForm
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Set $set, ?string $state, ?string $operation) => $operation === 'create' ? $set('slug', Str::slug((string) $state)) : null),
                         TextInput::make('slug')
-                            ->label('الرابط (Slug)')
-                            ->required()
+                            ->label('الرابط (Slug) — اختياري')
+                            ->placeholder('يُنشأ تلقائياً إذا تُرك فارغاً')
+                            ->nullable()
                             ->unique(ignoreRecord: true)
                             ->maxLength(120),
                         TextInput::make('title')
-                            ->label('الدرجة العلمية / المسمى')
-                            ->required()
+                            ->label('الدرجة العلمية / المسمى (اختياري)')
+                            ->nullable()
                             ->maxLength(160),
                         Select::make('fee_piasters')
                             ->label('سعر الكشف (ج.م)')
-                            ->options(fn (? \App\Models\Doctor $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->fee_piasters))
+                            ->options(fn (Get $get, ?Doctor $record): array => Money::egpSelectOptions(
+                                allowZero: self::isEmergencySpecialty($get('specialty_id')),
+                                extraPiasters: $record?->fee_piasters,
+                            ))
                             ->searchable()
                             ->optionsLimit(1000)
-                            ->required()
+                            ->required(fn (Get $get): bool => ! self::isEmergencySpecialty($get('specialty_id')))
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
-                            ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),
+                            ->dehydrateStateUsing(fn (mixed $state): int => filled($state) ? Money::toPiasters($state) : 0),
                         TextInput::make('commission_percent')
                             ->label('نسبة الطبيب (%) — اختياري')
                             ->numeric()
@@ -99,27 +115,51 @@ class DoctorForm
                                         6 => 'الجمعة',
                                     ])
                                     ->required(),
-                                TextInput::make('start_time')
-                                    ->label('من (24 ساعة)')
-                                    ->placeholder('17:00')
-                                    ->regex('/^([01]\d|2[0-3]):[0-5]\d$/')
+                                Select::make('start_time')
+                                    ->label('من الساعة')
+                                    ->options(fn (?string $state): array => SlotFormatter::scheduleTimeOptions(extraTime: $state))
+                                    ->searchable()
+                                    ->default('17:00')
                                     ->required(),
-                                TextInput::make('end_time')
-                                    ->label('إلى (24 ساعة)')
-                                    ->placeholder('21:00')
-                                    ->regex('/^([01]\d|2[0-3]):[0-5]\d$/')
+                                Select::make('end_time')
+                                    ->label('إلى الساعة')
+                                    ->options(fn (?string $state): array => SlotFormatter::scheduleTimeOptions(extraTime: $state))
+                                    ->searchable()
+                                    ->default('21:00')
+                                    ->rules([
+                                        fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
+                                            $start = $get('start_time');
+                                            if (is_string($start) && is_string($value) && $value <= $start) {
+                                                $fail('وقت النهاية يجب أن يكون بعد وقت البداية.');
+                                            }
+                                        },
+                                    ])
                                     ->required(),
                                 TextInput::make('slot_minutes')
                                     ->label('مدة الكشف (دقيقة)')
                                     ->numeric()
                                     ->minValue(5)
                                     ->maxValue(120)
-                                    ->default(30)
+                                    ->default(5)
                                     ->required(),
                             ])
                             ->defaultItems(0)
                             ->addActionLabel('إضافة فترة عمل'),
                     ]),
             ]);
+    }
+
+    protected static function isEmergencySpecialty(mixed $specialtyId): bool
+    {
+        if (blank($specialtyId)) {
+            return false;
+        }
+
+        $specialty = Specialty::query()->find((int) $specialtyId);
+
+        return $specialty !== null && (
+            $specialty->slug === 'emergency'
+            || str_contains($specialty->name, 'طوارئ')
+        );
     }
 }

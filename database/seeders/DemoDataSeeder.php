@@ -24,6 +24,7 @@ class DemoDataSeeder extends Seeder
             ['name' => 'العظام والمفاصل', 'slug' => 'orthopedics', 'icon' => 'orthopedics', 'description' => 'علاج آلام المفاصل والعمود الفقري وإصابات الملاعب (بيانات تجريبية).', 'sort_order' => 4],
             ['name' => 'الأسنان وتجميل الأسنان', 'slug' => 'dentistry', 'icon' => 'dentistry', 'description' => 'حشو وعلاج الجذور وتنظيف وتجميل الأسنان (بيانات تجريبية).', 'default_commission_percent' => 50, 'sort_order' => 5],
             ['name' => 'الجلدية والتجميل', 'slug' => 'dermatology', 'icon' => 'dermatology', 'description' => 'علاج الأمراض الجلدية والشعر والعناية بالبشرة (بيانات تجريبية).', 'sort_order' => 6],
+            ['name' => 'الطوارئ', 'slug' => 'emergency', 'icon' => 'emergency', 'description' => 'استقبال حالات الطوارئ والغيارات والإسعافات الأولية على مدار الساعة (بيانات تجريبية).', 'default_commission_percent' => 50, 'sort_order' => 7],
         ];
 
         $specialtyModels = [];

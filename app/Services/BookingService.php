@@ -104,7 +104,14 @@ class BookingService
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
                 $lockedDoctor->loadMissing('specialty');
-                $commissionPercent = $lockedDoctor->effectiveCommissionPercent() ?? 0;
+                $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
+                if ($commissionPercent === null && $lockedDoctor->specialty && (
+                    $lockedDoctor->specialty->slug === 'emergency'
+                    || str_contains($lockedDoctor->specialty->name, 'طوارئ')
+                )) {
+                    $commissionPercent = 50;
+                }
+                $commissionPercent ??= 0;
                 $doctorShare = $commissionPercent > 0
                     ? intdiv(($subtotal * $commissionPercent) + 50, 100)
                     : 0;
@@ -335,6 +342,171 @@ class BookingService
                 'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
             ]);
         }
+    }
+
+    /**
+     * Create an emergency appointment where supplies cost is deducted first
+     * and the remaining net profit is split 50/50 between doctor and center.
+     *
+     * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
+     */
+    public function createEmergency(
+        ?Doctor $doctor,
+        string $date,
+        string $slotTime,
+        string $patientName,
+        string $patientPhone,
+        int $totalPricePiasters,
+        int $suppliesCostPiasters = 0,
+        ?string $emergencyDescription = null,
+        AppointmentSource $source = AppointmentSource::Walkin,
+        ?string $notes = null,
+        ?array $initialPayment = null,
+        ?User $staff = null,
+        ?PaymentMethod $preferredPaymentMethod = null,
+        ?string $paymentReferenceNote = null,
+    ): Appointment {
+        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
+        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
+            throw ValidationException::withMessages([
+                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
+            ]);
+        }
+
+        $cleanName = Str::limit(trim($patientName), 120, '');
+        if ($cleanName === '') {
+            throw ValidationException::withMessages([
+                'patient_name' => 'اكتب اسم المريض.',
+            ]);
+        }
+
+        if ($totalPricePiasters <= 0) {
+            throw ValidationException::withMessages([
+                'emergency_price' => 'حدد إجمالي المبلغ من المريض.',
+            ]);
+        }
+
+        if ($suppliesCostPiasters < 0 || $suppliesCostPiasters > $totalPricePiasters) {
+            throw ValidationException::withMessages([
+                'supplies_cost' => 'مبلغ المستلزمات لا يمكن أن يكون أكبر من إجمالي السعر.',
+            ]);
+        }
+
+        $patient = Patient::query()->firstOrCreate(
+            ['phone' => $normalizedPhone],
+            ['name' => $cleanName],
+        );
+
+        return DB::transaction(function () use (
+            $doctor,
+            $date,
+            $slotTime,
+            $cleanName,
+            $normalizedPhone,
+            $patient,
+            $totalPricePiasters,
+            $suppliesCostPiasters,
+            $emergencyDescription,
+            $source,
+            $notes,
+            $initialPayment,
+            $staff,
+            $preferredPaymentMethod,
+            $paymentReferenceNote,
+        ): Appointment {
+            $lockedDoctor = $doctor
+                ? Doctor::query()->with('specialty')->whereKey($doctor->id)->lockForUpdate()->firstOrFail()
+                : null;
+
+            $effectiveSlot = substr(trim($slotTime), 0, 5);
+            if ($lockedDoctor) {
+                $base = Carbon::createFromFormat('H:i', $effectiveSlot);
+                for ($offset = 0; $offset < 60; $offset++) {
+                    $candidate = $base->copy()->addMinutes($offset)->format('H:i');
+                    $taken = Appointment::query()
+                        ->where('doctor_id', $lockedDoctor->id)
+                        ->whereDate('appointment_date', $date)
+                        ->where('slot_time', $candidate)
+                        ->where('status', '!=', AppointmentStatus::Cancelled->value)
+                        ->exists();
+                    if (! $taken) {
+                        $effectiveSlot = $candidate;
+                        break;
+                    }
+                }
+            }
+
+            $netProfit = max(0, $totalPricePiasters - $suppliesCostPiasters);
+            $doctorPercent = $lockedDoctor ? 50 : null;
+            $doctorShare = $lockedDoctor ? intdiv(($netProfit * 50) + 50, 100) : 0;
+            $centerShare = $netProfit - $doctorShare;
+
+            $isWalkin = $source === AppointmentSource::Walkin;
+            $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
+            $desc = filled($emergencyDescription) ? trim($emergencyDescription) : 'خدمة طوارئ';
+
+            $appointment = Appointment::query()->create([
+                'booking_code' => $this->generateUniqueBookingCode(),
+                'type' => AppointmentType::Emergency,
+                'source' => $source,
+                'status' => $isWalkin ? AppointmentStatus::Confirmed : AppointmentStatus::Pending,
+                'patient_id' => $patient->id,
+                'patient_name' => $cleanName,
+                'patient_phone' => $normalizedPhone,
+                'doctor_id' => $lockedDoctor?->id,
+                'appointment_date' => $date,
+                'slot_time' => $effectiveSlot,
+                'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Emergency),
+                'subtotal_piasters' => $totalPricePiasters,
+                'home_visit_fee_piasters' => 0,
+                'total_piasters' => $totalPricePiasters,
+                'consultation_fee_piasters' => 0,
+                'consultation_commission_percent' => null,
+                'consultation_doctor_share_piasters' => 0,
+                'consultation_center_share_piasters' => 0,
+                'supplies_cost_piasters' => $suppliesCostPiasters,
+                'doctor_commission_percent' => $doctorPercent,
+                'doctor_share_piasters' => $doctorShare,
+                'center_share_piasters' => $centerShare,
+                'paid_piasters' => 0,
+                'payment_status' => PaymentStatus::Unpaid,
+                'preferred_payment_method' => $preferredPaymentMethod?->value,
+                'payment_reference_note' => filled($paymentReferenceNote) ? trim($paymentReferenceNote) : null,
+                'pending_expires_at' => $isWalkin ? null : now()->addHours($holdHours),
+                'confirmed_at' => $isWalkin ? now() : null,
+                'confirmed_by' => $isWalkin ? $staff?->id : null,
+                'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
+            ]);
+
+            $appointment->items()->create([
+                'service_id' => null,
+                'item_type' => ItemType::Emergency,
+                'item_name_snapshot' => $desc,
+                'unit_price_piasters' => $totalPricePiasters,
+                'quantity' => 1,
+                'line_total_piasters' => $totalPricePiasters,
+            ]);
+
+            if ($isWalkin && $staff && $initialPayment) {
+                $this->applyPaymentChoice($appointment, $initialPayment, $staff);
+            }
+
+            activity()
+                ->performedOn($appointment)
+                ->causedBy($staff)
+                ->withProperties([
+                    'booking_code' => $appointment->booking_code,
+                    'type' => AppointmentType::Emergency->value,
+                    'source' => $source->value,
+                    'total_piasters' => $totalPricePiasters,
+                    'supplies_cost_piasters' => $suppliesCostPiasters,
+                    'doctor_share_piasters' => $doctorShare,
+                    'center_share_piasters' => $centerShare,
+                ])
+                ->log('created_emergency_appointment');
+
+            return $appointment->fresh(['doctor', 'items', 'payments']);
+        });
     }
 
     /**

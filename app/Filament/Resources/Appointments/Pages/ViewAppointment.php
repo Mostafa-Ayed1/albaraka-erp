@@ -15,6 +15,7 @@ class ViewAppointment extends ViewRecord
         return [
             AppointmentActions::confirm(),
             AppointmentActions::recordPayment(),
+            AppointmentActions::manageEmergency(),
             AppointmentActions::markVisited(),
             AppointmentActions::cancel(),
             AppointmentActions::whatsapp(),

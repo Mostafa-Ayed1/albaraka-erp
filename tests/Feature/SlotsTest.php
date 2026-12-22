@@ -127,3 +127,73 @@ test('cancelled appointment frees the slot', function (): void {
     $slotAfter = app(SlotService::class)->availableSlots($doctor, $date)->firstWhere('value', '17:00');
     expect($slotAfter['taken'])->toBeFalse();
 });
+
+test('schedule time options format hours with morning and evening labels and render on doctor form', function (): void {
+    $options = \App\Support\SlotFormatter::scheduleTimeOptions();
+
+    expect($options['09:00'])->toBe('09:00 صباحي')
+        ->and($options['12:00'])->toBe('12:00 مسائي')
+        ->and($options['17:00'])->toBe('05:00 مسائي')
+        ->and($options['00:00'])->toBe('12:00 صباحي');
+
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $spec = Specialty::query()->create(['name' => 'باطنة', 'slug' => 'int-' . uniqid(), 'is_active' => true]);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
+        ->fillForm([
+            'specialty_id' => $spec->id,
+            'name' => 'د. سامي',
+            'fee_piasters' => '300',
+            'is_available' => true,
+            'schedules' => [
+                [
+                    'weekday' => 0,
+                    'start_time' => '09:00',
+                    'end_time' => '17:00',
+                    'slot_minutes' => 5,
+                ],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $schedule = \App\Models\DoctorSchedule::query()->latest('id')->firstOrFail();
+    expect($schedule->start_time)->toBe('09:00')
+        ->and($schedule->end_time)->toBe('17:00')
+        ->and($schedule->slot_minutes)->toBe(5)
+        ->and($schedule->doctor->slug)->not->toBeEmpty();
+
+    // DB default when slot_minutes is omitted must also be 5
+    $dbDefaultSchedule = \App\Models\DoctorSchedule::query()->create([
+        'doctor_id' => $schedule->doctor_id,
+        'weekday' => 1,
+        'start_time' => '09:00',
+        'end_time' => '12:00',
+    ])->refresh();
+    expect($dbDefaultSchedule->slot_minutes)->toBe(5);
+});
+
+test('emergency specialty defaults doctor fee_piasters to 0 while normal specialties require fee', function (): void {
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $emergencySpec = Specialty::query()->create(['name' => 'الطوارئ', 'slug' => 'emergency', 'default_commission_percent' => 50, 'is_active' => true]);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
+        ->fillForm([
+            'specialty_id' => $emergencySpec->id,
+            'name' => 'د. طوارئ',
+        ])
+        ->assertFormSet([
+            'fee_piasters' => '0',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $emDoc = \App\Models\Doctor::query()->where('name', 'د. طوارئ')->firstOrFail();
+    expect($emDoc->fee_piasters)->toBe(0);
+});

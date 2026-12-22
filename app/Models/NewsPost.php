@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SlugGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -21,6 +22,15 @@ class NewsPost extends Model
         'published_at',
         'is_published',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $post): void {
+            if (blank($post->slug)) {
+                $post->slug = SlugGenerator::uniqueFor($post, (string) $post->title, 'news');
+            }
+        });
+    }
 
     protected function casts(): array
     {

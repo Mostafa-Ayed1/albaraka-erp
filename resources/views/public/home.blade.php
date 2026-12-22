@@ -267,7 +267,9 @@
                                 <h3 class="font-title text-title-md text-on-surface">
                                     <a href="{{ route('doctors.show', $doctor) }}" class="hover:text-primary">{{ $doctor->name }}</a>
                                 </h3>
-                                <div class="font-body text-body-sm text-primary font-semibold">{{ $doctor->title }}</div>
+                                @if(filled($doctor->title))
+                                    <div class="font-body text-body-sm text-primary font-semibold">{{ $doctor->title }}</div>
+                                @endif
                                 <div class="font-body text-body-sm text-on-surface-subtle mt-1">{{ $doctor->scheduleText() }}</div>
                             </div>
                             <div class="pt-3 border-t border-outline flex flex-wrap items-center justify-between gap-2 tabular-nums">

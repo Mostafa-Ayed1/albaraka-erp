@@ -17,6 +17,7 @@ use App\Services\DentalLabService;
 use App\Services\SlotService;
 use App\Support\Money;
 use App\Support\PhoneNormalizer;
+use App\Support\SlotFormatter;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -30,6 +31,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 
 class CreateAppointment extends CreateRecord
 {
@@ -50,6 +52,10 @@ class CreateAppointment extends CreateRecord
                             ->default(AppointmentType::Clinic->value)
                             ->required()
                             ->live()
+                            ->afterStateUpdated(function (Set $set, mixed $state): void {
+                                $val = $state instanceof AppointmentType ? $state->value : $state;
+                                $set('slot_time', $val === AppointmentType::Emergency->value ? now('Africa/Cairo')->format('H:i') : null);
+                            })
                             ->columnSpanFull(),
 
                         Select::make('specialty_id')
@@ -69,7 +75,7 @@ class CreateAppointment extends CreateRecord
                             }),
 
                         Select::make('doctor_id')
-                            ->label('الطبيب')
+                            ->label(fn (Get $get): string => $this->typeValue($get) === AppointmentType::Emergency->value ? 'الطبيب (اختياري — لنسبة 50%)' : 'الطبيب')
                             ->options(function (Get $get): array {
                                 $specialtyId = $get('specialty_id');
 
@@ -87,18 +93,76 @@ class CreateAppointment extends CreateRecord
                                     ->all();
                             })
                             ->searchable()
-                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value, AppointmentType::Emergency->value], true))
                             ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
                             ->live()
-                            ->afterStateUpdated(function (Set $set, ?string $state): void {
-                                $set('slot_time', null);
-                                if ($state) {
+                            ->afterStateUpdated(function (Set $set, ?string $state, Get $get): void {
+                                if ($this->typeValue($get) !== AppointmentType::Emergency->value) {
+                                    $set('slot_time', null);
+                                }
+                                if ($state && $this->typeValue($get) !== AppointmentType::Emergency->value) {
                                     $specId = Doctor::query()->whereKey($state)->value('specialty_id');
                                     if ($specId) {
                                         $set('specialty_id', $specId);
                                     }
                                 }
                             }),
+
+                        Select::make('emergency_price_egp')
+                            ->label('إجمالي المبلغ من المريض (ج.م)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
+                            ->searchable()
+                            ->optionsLimit(1000)
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
+                            ->live(),
+
+                        Select::make('supplies_cost_egp')
+                            ->label('مبلغ المستلزمات المخصوم أولاً (ج.م)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
+                            ->searchable()
+                            ->optionsLimit(1000)
+                            ->default('0')
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
+                            ->live()
+                            ->rules([
+                                fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
+                                    if ($this->typeValue($get) !== AppointmentType::Emergency->value) {
+                                        return;
+                                    }
+                                    $total = Money::toPiasters($get('emergency_price_egp') ?? 0);
+                                    $supplies = Money::toPiasters($value ?? 0);
+                                    if ($supplies > $total) {
+                                        $fail('مبلغ المستلزمات أكبر من إجمالي السعر.');
+                                    }
+                                },
+                            ]),
+
+                        TextInput::make('emergency_description')
+                            ->label('وصف خدمة الطوارئ')
+                            ->placeholder('غيار جرح / خياطة / محاليل / كشف طوارئ...')
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
+                            ->maxLength(255)
+                            ->columnSpanFull(),
+
+                        Placeholder::make('emergency_split_preview')
+                            ->label('توزيع عيادة الطوارئ (بعد خصم المستلزمات أولاً)')
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
+                            ->content(function (Get $get): HtmlString {
+                                $total = Money::toPiasters($get('emergency_price_egp') ?? 0);
+                                $supplies = min($total, max(0, Money::toPiasters($get('supplies_cost_egp') ?? 0)));
+                                $net = max(0, $total - $supplies);
+                                $hasDoctor = filled($get('doctor_id'));
+                                $docShare = $hasDoctor ? intdiv(($net * 50) + 50, 100) : 0;
+                                $centerShare = $net - $docShare;
+
+                                return new HtmlString(
+                                    'الصافي: <strong>' . e(Money::format($net)) . '</strong> · '
+                                    . 'نصيب الطبيب (50%): <strong>' . e(Money::format($docShare)) . '</strong> · '
+                                    . 'نصيب المركز (50%): <strong>' . e(Money::format($centerShare)) . '</strong>'
+                                );
+                            })
+                            ->columnSpanFull(),
 
                         Select::make('prosthetic_price_egp')
                             ->label('ثمن التركيبة للمريض (ج.م)')
@@ -224,7 +288,9 @@ class CreateAppointment extends CreateRecord
                         Select::make('slot_time')
                             ->label('الموعد')
                             ->options(function (Get $get): array {
-                                if (in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
+                                $type = $this->typeValue($get);
+
+                                if (in_array($type, [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
                                     $doctorId = $get('doctor_id');
                                     $date = $get('appointment_date');
                                     if (! $doctorId || ! $date) {
@@ -243,6 +309,20 @@ class CreateAppointment extends CreateRecord
                                         ->all();
                                 }
 
+                                if ($type === AppointmentType::Emergency->value) {
+                                    $times = [];
+                                    $nowSlot = now('Africa/Cairo')->format('H:i');
+                                    $times[$nowSlot] = SlotFormatter::toArabic12h($nowSlot) . ' (الآن)';
+                                    for ($h = 0; $h < 24; $h++) {
+                                        foreach (['00', '30'] as $m) {
+                                            $val = sprintf('%02d:%s', $h, $m);
+                                            $times[$val] ??= SlotFormatter::toArabic12h($val);
+                                        }
+                                    }
+
+                                    return $times;
+                                }
+
                                 return [
                                     '09:00' => '09:00 ص',
                                     '12:00' => '12:00 م',
@@ -251,6 +331,7 @@ class CreateAppointment extends CreateRecord
                                     '20:00' => '08:00 م',
                                 ];
                             })
+                            ->searchable()
                             ->disableOptionWhen(function (string $value, Get $get): bool {
                                 if (! in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
                                     return false;
@@ -388,6 +469,27 @@ class CreateAppointment extends CreateRecord
             );
         }
 
+        if ($type === AppointmentType::Emergency) {
+            $doctor = filled($data['doctor_id'] ?? null)
+                ? Doctor::query()->find($data['doctor_id'])
+                : null;
+
+            return $bookingService->createEmergency(
+                $doctor,
+                $data['appointment_date'],
+                $data['slot_time'],
+                $data['patient_name'],
+                $data['patient_phone'],
+                Money::toPiasters($data['emergency_price_egp'] ?? 0),
+                Money::toPiasters($data['supplies_cost_egp'] ?? 0),
+                $data['emergency_description'] ?? null,
+                AppointmentSource::Walkin,
+                $data['notes'] ?? null,
+                $payment,
+                auth()->user(),
+            );
+        }
+
         if ($type === AppointmentType::Prosthetic) {
             $doctor = Doctor::query()->findOrFail($data['doctor_id']);
             $lab = filled($data['dental_lab_id'] ?? null)
@@ -458,6 +560,10 @@ class CreateAppointment extends CreateRecord
             $doctorId = $get('doctor_id');
 
             return $doctorId ? (int) (Doctor::query()->whereKey($doctorId)->value('fee_piasters') ?? 0) : 0;
+        }
+
+        if ($type === AppointmentType::Emergency->value) {
+            return Money::toPiasters($get('emergency_price_egp') ?? 0);
         }
 
         if ($type === AppointmentType::Prosthetic->value) {

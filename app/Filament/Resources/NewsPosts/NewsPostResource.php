@@ -66,8 +66,9 @@ class NewsPostResource extends Resource
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn (Set $set, ?string $state, ?string $operation) => $operation === 'create' ? $set('slug', Str::slug((string) $state)) : null),
                         TextInput::make('slug')
-                            ->label('الرابط (Slug)')
-                            ->required()
+                            ->label('الرابط (Slug) — اختياري')
+                            ->placeholder('يُنشأ تلقائياً إذا تُرك فارغاً')
+                            ->nullable()
                             ->unique(ignoreRecord: true)
                             ->maxLength(180),
                         FileUpload::make('photo')
