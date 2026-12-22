@@ -6,7 +6,7 @@
         </button>
         <button type="button" wire:click="setTab('lab')"
             class="px-3.5 py-2 rounded-md text-xs font-bold transition-colors {{ $tab === 'lab' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface border border-outline' }}">
-            معمل / سحب منزلي
+            أشعة / تحاليل / سحب منزلي
         </button>
         <button type="button" wire:click="setTab('prescription')"
             class="px-3.5 py-2 rounded-md text-xs font-bold transition-colors {{ $tab === 'prescription' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface border border-outline' }}">
@@ -138,7 +138,7 @@
             </div>
 
             <div class="sm:col-span-2 flex flex-col gap-1">
-                <span class="text-xs font-bold text-on-surface">اختر التحاليل أو الباقات</span>
+                <span class="text-xs font-bold text-on-surface">اختر الأشعة أو التحاليل أو الباقات</span>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 rounded-md bg-surface-subtle border border-outline">
                     @foreach($services as $service)
                         <label class="flex items-center justify-between gap-2 p-2 rounded bg-surface-card border border-outline text-xs cursor-pointer">
@@ -210,7 +210,7 @@
                 <button type="submit" wire:loading.attr="disabled"
                     class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold shadow-sm transition-colors">
                     <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
-                    <span>إرسال طلب التحليل</span>
+                    <span>إرسال طلب الأشعة / التحليل</span>
                 </button>
             </div>
         </form>

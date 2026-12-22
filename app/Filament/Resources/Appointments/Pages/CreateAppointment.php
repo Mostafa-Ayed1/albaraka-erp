@@ -112,7 +112,7 @@ class CreateAppointment extends CreateRecord
                             ->label('إجمالي المبلغ من المريض (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->live(),
@@ -121,7 +121,7 @@ class CreateAppointment extends CreateRecord
                             ->label('مبلغ المستلزمات المخصوم أولاً (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->default('0')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->live()
@@ -168,7 +168,7 @@ class CreateAppointment extends CreateRecord
                             ->label('ثمن التركيبة للمريض (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
                             ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
                             ->live(),
@@ -190,7 +190,7 @@ class CreateAppointment extends CreateRecord
                             ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->default('0')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
                             ->live(),
@@ -202,7 +202,7 @@ class CreateAppointment extends CreateRecord
                             ->maxLength(255),
 
                         CheckboxList::make('service_ids')
-                            ->label('التحاليل والباقات (اختياري إذا تم تحديد ثمن التحليل)')
+                            ->label('الأشعة والتحاليل والباقات (اختياري إذا تم تحديد السعر)')
                             ->options(fn (): array => Service::query()
                                 ->where('is_active', true)
                                 ->get()
@@ -215,10 +215,10 @@ class CreateAppointment extends CreateRecord
                             ->columnSpanFull(),
 
                         Radio::make('lab_mode')
-                            ->label('نوع المعمل (25% للدكتور / 75% للمركز)')
+                            ->label('نوع الأشعة / المعمل (25% للدكتور / 75% للمركز)')
                             ->options([
-                                'internal' => 'معمل داخلي (25% للدكتور / 75% للمركز)',
-                                'external' => 'معمل خارجي (خصم التحليل الخارجي أولاً ثم 25% / 75%)',
+                                'internal' => 'أشعة / معمل داخلي (25% للدكتور / 75% للمركز)',
+                                'external' => 'أشعة / معمل خارجي (خصم التكلفة الخارجية أولاً ثم 25% / 75%)',
                             ])
                             ->default('internal')
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
@@ -227,10 +227,10 @@ class CreateAppointment extends CreateRecord
                             ->columnSpanFull(),
 
                         Select::make('lab_price_egp')
-                            ->label('ثمن التحليل للمريض (ج.م — إذا لم يُختر من القائمة أعلاه)')
+                            ->label('ثمن الأشعة / التحليل للمريض (ج.م — إذا لم يُختر من القائمة أعلاه)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
                                 && empty($get('service_ids')))
                             ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
@@ -245,7 +245,7 @@ class CreateAppointment extends CreateRecord
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)),
 
                         Select::make('external_lab_id')
-                            ->label('المعمل الخارجي')
+                            ->label('مركز الأشعة / المعمل الخارجي')
                             ->options(fn (): array => DentalLab::query()
                                 ->where('is_active', true)
                                 ->where('kind', PartnerKind::ExternalLab->value)
@@ -261,17 +261,17 @@ class CreateAppointment extends CreateRecord
                                 && Money::toPiasters($get('external_cost_egp')) > 0),
 
                         Select::make('external_cost_egp')
-                            ->label('تكلفة التحليل من المعمل الخارجي (ج.م)')
+                            ->label('تكلفة الأشعة / التحليل من الجهة الخارجية (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->default('0')
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
                                 && $get('lab_mode') === 'external')
                             ->live(),
 
                         TextInput::make('lab_description')
-                            ->label('وصف التحليل (اختياري)')
+                            ->label('وصف الأشعة أو التحليل (اختياري)')
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
                             ->maxLength(255)
                             ->columnSpanFull(),
@@ -404,7 +404,7 @@ class CreateAppointment extends CreateRecord
                             ->label('المبلغ المدفوع (ج.م)')
                             ->options(fn (Get $get): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $this->calculateTotalPiasters($get)))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->visible(fn (Get $get): bool => $get('payment_choice') === 'partial')
                             ->required(fn (Get $get): bool => $get('payment_choice') === 'partial'),
                         Select::make('method')

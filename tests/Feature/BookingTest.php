@@ -166,6 +166,10 @@ test('phone normalizer converts international and arabic-indic digits', function
         ->and(PhoneNormalizer::normalize('1038949414'))->toBe('01038949414')
         ->and(PhoneNormalizer::toWhatsApp('01012345678'))->toBe('201012345678')
         ->and(PhoneNormalizer::toWhatsApp('1038949414'))->toBe('201038949414');
+
+    $options = \App\Support\Money::egpSelectOptions();
+    expect($options['1000'])->toBe('1000 ج.م')
+        ->and($options['10000'])->toBe('10000 ج.م');
 });
 
 test('public home page shows 01038949414 as whatsapp number and prescription tab uses it', function (): void {

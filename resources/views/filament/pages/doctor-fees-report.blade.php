@@ -2,7 +2,7 @@
     @php
         $rows = $this->rows;
         $totalDue = $this->totalDuePiasters;
-        $fmtDec = fn (int $p): string => number_format($p / 100, 2);
+        $fmtDec = fn (int $p): string => number_format($p / 100, 2, '.', '');
     @endphp
 
     <style>

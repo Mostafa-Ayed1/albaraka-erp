@@ -50,7 +50,7 @@ class DentalLabActions
                     ->label('المبلغ المدفوع الآن (ج.م)')
                     ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->balance_piasters))
                     ->searchable()
-                    ->optionsLimit(1000)
+                    ->optionsLimit(1500)
                     ->required()
                     ->default(Money::toEgpInput($record->balance_piasters))
                     ->rules([

@@ -3,7 +3,7 @@
         $items = $this->items;
         $totals = $this->totals;
         $fmt = fn (int $p): string => \App\Support\Money::format($p);
-        $fmtDec = fn (int $p): string => number_format($p / 100, 2);
+        $fmtDec = fn (int $p): string => number_format($p / 100, 2, '.', '');
     @endphp
 
     <style>

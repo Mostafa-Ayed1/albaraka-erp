@@ -35,11 +35,11 @@ class ServiceResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBeaker;
 
-    protected static ?string $navigationLabel = 'التحاليل والباقات';
+    protected static ?string $navigationLabel = 'الأشعة والتحاليل والباقات';
 
-    protected static ?string $modelLabel = 'خدمة معمل';
+    protected static ?string $modelLabel = 'خدمة أشعة / تحليل';
 
-    protected static ?string $pluralModelLabel = 'التحاليل والباقات';
+    protected static ?string $pluralModelLabel = 'الأشعة والتحاليل والباقات';
 
     protected static ?int $navigationSort = 4;
 
@@ -47,7 +47,7 @@ class ServiceResource extends Resource
     {
         return $schema
             ->components([
-                Section::make('بيانات التحليل / الباقة')
+                Section::make('بيانات الأشعة / التحليل / الباقة')
                     ->columns(2)
                     ->schema([
                         Select::make('type')
@@ -63,7 +63,7 @@ class ServiceResource extends Resource
                             ->label('السعر الحالي (ج.م)')
                             ->options(fn (?Service $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->price_piasters))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),
@@ -71,7 +71,7 @@ class ServiceResource extends Resource
                             ->label('السعر قبل الخصم (ج.م) — اختياري')
                             ->options(fn (?Service $record): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record?->orig_price_piasters))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->default('0')
                             ->formatStateUsing(fn (?int $state): string => $state !== null ? Money::toEgpInput($state) : '0')
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),

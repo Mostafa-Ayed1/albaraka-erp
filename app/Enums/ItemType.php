@@ -20,7 +20,7 @@ enum ItemType: string implements HasLabel, HasColor
             self::Emergency => 'طوارئ',
             self::Prosthetic => 'تركيبة أسنان',
             self::Package => 'باقة',
-            self::Lab => 'تحليل',
+            self::Lab => 'أشعة / تحليل',
         };
     }
 

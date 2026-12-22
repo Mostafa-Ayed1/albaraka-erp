@@ -171,25 +171,25 @@
         @forelse($appointment->items as $item)
             <div class="item-row">
                 <span class="item-name">{{ $item->item_name_snapshot }}</span>
-                <span class="item-price" dir="ltr">{{ number_format($item->line_total_piasters / 100, 2) }} ج</span>
+                <span class="item-price" dir="ltr">{{ number_format($item->line_total_piasters / 100, 2, '.', '') }} ج</span>
             </div>
         @empty
             <div class="item-row">
                 <span class="item-name">{{ $appointment->type->getLabel() }}</span>
-                <span class="item-price" dir="ltr">{{ number_format($appointment->total_piasters / 100, 2) }} ج</span>
+                <span class="item-price" dir="ltr">{{ number_format($appointment->total_piasters / 100, 2, '.', '') }} ج</span>
             </div>
         @endforelse
 
         <hr class="dashed">
 
         <div class="total-line">
-            إجمالي السعر : <span dir="ltr">{{ number_format($appointment->total_piasters / 100, 2) }} ج</span>
+            إجمالي السعر : <span dir="ltr">{{ number_format($appointment->total_piasters / 100, 2, '.', '') }} ج</span>
         </div>
 
         @if($appointment->paid_piasters > 0 && $appointment->remaining_piasters > 0)
             <div class="sub-pay">
-                المدفوع : {{ number_format($appointment->paid_piasters / 100, 2) }} ج ·
-                المتبقي : {{ number_format($appointment->remaining_piasters / 100, 2) }} ج
+                المدفوع : {{ number_format($appointment->paid_piasters / 100, 2, '.', '') }} ج ·
+                المتبقي : {{ number_format($appointment->remaining_piasters / 100, 2, '.', '') }} ج
             </div>
         @endif
 

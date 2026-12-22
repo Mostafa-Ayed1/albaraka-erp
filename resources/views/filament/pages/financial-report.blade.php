@@ -2,7 +2,7 @@
     @php
         $report = $this->report;
         $fmt = fn (int $p): string => \App\Support\Money::format($p);
-        $fmtNum = fn (int $p): string => number_format($p / 100, 2);
+        $fmtNum = fn (int $p): string => number_format($p / 100, 2, '.', '');
 
         $collected = $report['income']['collected_total_piasters'];
         $uncollected = $report['income']['uncollected_piasters'];
@@ -336,7 +336,7 @@
                             $gVal = round(($maxY * (1 - $g / 4)) / 100);
                         @endphp
                         <line x1="{{ $padL }}" y1="{{ $gy }}" x2="{{ $svgW - $padR }}" y2="{{ $gy }}" stroke="#E2E8F0" stroke-dasharray="3 3" stroke-width="1" />
-                        <text x="{{ $padL - 6 }}" y="{{ $gy + 3 }}" text-anchor="end" font-size="10" fill="#94A3B8">{{ number_format($gVal) }}</text>
+                        <text x="{{ $padL - 6 }}" y="{{ $gy + 3 }}" text-anchor="end" font-size="10" fill="#94A3B8">{{ number_format($gVal, 0, '.', '') }}</text>
                     @endfor
 
                     {{-- Area Fills --}}

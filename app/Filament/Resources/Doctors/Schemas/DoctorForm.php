@@ -64,7 +64,7 @@ class DoctorForm
                                 extraPiasters: $record?->fee_piasters,
                             ))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->required(fn (Get $get): bool => ! self::isEmergencySpecialty($get('specialty_id')))
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => filled($state) ? Money::toPiasters($state) : 0),

@@ -110,7 +110,7 @@ class AppointmentActions
                                 ->label('المبلغ المدفوع (ج.م)')
                                 ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $remaining))
                                 ->searchable()
-                                ->optionsLimit(1000)
+                                ->optionsLimit(1500)
                                 ->live()
                                 ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true))
                                 ->disabled(fn (Get $get): bool => $get('payment_choice') === 'full')
@@ -274,7 +274,7 @@ class AppointmentActions
                     ->label('المبلغ (ج.م)')
                     ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->remaining_piasters))
                     ->searchable()
-                    ->optionsLimit(1000)
+                    ->optionsLimit(1500)
                     ->required()
                     ->default(Money::toEgpInput($record->remaining_piasters))
                     ->rules([
@@ -487,7 +487,7 @@ class AppointmentActions
                         ->label('مبلغ الاسترداد (ج.م)')
                         ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->paid_piasters))
                         ->searchable()
-                        ->optionsLimit(1000)
+                        ->optionsLimit(1500)
                         ->required()
                         ->default(Money::toEgpInput($record->paid_piasters))
                         ->live()
@@ -611,7 +611,7 @@ class AppointmentActions
                                 ->label('ثمن التركيبة للمريض (ج.م)')
                                 ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
                                 ->searchable()
-                                ->optionsLimit(1000)
+                                ->optionsLimit(1500)
                                 ->required()
                                 ->default($defaultServicePrice > 0 ? Money::toEgpInput($defaultServicePrice) : null)
                                 ->live()
@@ -633,7 +633,7 @@ class AppointmentActions
                                 ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
                                 ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
                                 ->searchable()
-                                ->optionsLimit(1000)
+                                ->optionsLimit(1500)
                                 ->default(Money::toEgpInput($record->prosthetic_cost_piasters))
                                 ->live()
                                 ->helperText('يُخصم أولاً ويُضاف تراكمياً لحساب الشركة.'),
@@ -766,24 +766,24 @@ class AppointmentActions
                                 ->label('نسبة الطبيب من الكشف')
                                 ->content("{$defaultConsultPercent}%"),
                         ]),
-                    Section::make('2. نوع المعمل وثمن التحليل (25% / 75%)')
+                    Section::make('2. نوع الأشعة / المعمل والسعر (25% / 75%)')
                         ->columns(2)
                         ->schema([
                             Radio::make('lab_mode')
-                                ->label('نوع المعمل')
+                                ->label('نوع الجهة')
                                 ->options([
-                                    'internal' => 'معمل داخلي (25% للدكتور / 75% للمركز)',
-                                    'external' => 'معمل خارجي (خصم التحليل الخارجي أولاً ثم 25% / 75%)',
+                                    'internal' => 'أشعة / معمل داخلي (25% للدكتور / 75% للمركز)',
+                                    'external' => 'أشعة / معمل خارجي (خصم التكلفة الخارجية أولاً ثم 25% / 75%)',
                                 ])
                                 ->default($record->lab_mode ?? 'internal')
                                 ->required()
                                 ->live()
                                 ->columnSpanFull(),
                             Select::make('service_price_egp')
-                                ->label('ثمن التحليل للمريض (ج.م)')
+                                ->label('ثمن الأشعة / التحليل للمريض (ج.م)')
                                 ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
                                 ->searchable()
-                                ->optionsLimit(1000)
+                                ->optionsLimit(1500)
                                 ->required()
                                 ->default($defaultServicePrice > 0 ? Money::toEgpInput($defaultServicePrice) : null)
                                 ->live()
@@ -796,7 +796,7 @@ class AppointmentActions
                                 ->default($record->doctor_id)
                                 ->visible(fn (): bool => $record->doctor_id === null),
                             Select::make('dental_lab_id')
-                                ->label('المعمل الخارجي')
+                                ->label('مركز الأشعة / المعمل الخارجي')
                                 ->options(fn (): array => DentalLab::query()
                                     ->where('is_active', true)
                                     ->where('kind', PartnerKind::ExternalLab->value)
@@ -809,16 +809,16 @@ class AppointmentActions
                                 ->visible(fn (Get $get): bool => $get('lab_mode') === 'external')
                                 ->required(fn (Get $get): bool => $get('lab_mode') === 'external' && Money::toPiasters($get('external_cost_egp')) > 0),
                             Select::make('external_cost_egp')
-                                ->label('تكلفة التحليل من المعمل الخارجي (ج.م)')
+                                ->label('تكلفة الأشعة / التحليل من الجهة الخارجية (ج.م)')
                                 ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
                                 ->searchable()
-                                ->optionsLimit(1000)
+                                ->optionsLimit(1500)
                                 ->default(Money::toEgpInput($record->prosthetic_cost_piasters))
                                 ->live()
                                 ->visible(fn (Get $get): bool => $get('lab_mode') === 'external')
                                 ->required(fn (Get $get): bool => $get('lab_mode') === 'external'),
                             TextInput::make('description')
-                                ->label('وصف التحليل (اختياري)')
+                                ->label('وصف الأشعة أو التحليل (اختياري)')
                                 ->default($record->prosthetic_description)
                                 ->maxLength(255)
                                 ->columnSpanFull(),
@@ -974,7 +974,7 @@ class AppointmentActions
                         ->label('إجمالي المبلغ من المريض (ج.م)')
                         ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->total_piasters))
                         ->searchable()
-                        ->optionsLimit(1000)
+                        ->optionsLimit(1500)
                         ->default(Money::toEgpInput($record->total_piasters))
                         ->required()
                         ->live(),
@@ -983,7 +983,7 @@ class AppointmentActions
                         ->label('مبلغ المستلزمات المخصوم أولاً (ج.م)')
                         ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->supplies_cost_piasters))
                         ->searchable()
-                        ->optionsLimit(1000)
+                        ->optionsLimit(1500)
                         ->default(Money::toEgpInput($record->supplies_cost_piasters))
                         ->required()
                         ->live()

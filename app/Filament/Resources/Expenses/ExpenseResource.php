@@ -67,7 +67,7 @@ class ExpenseResource extends Resource
                             ->label('المبلغ (ج.م)')
                             ->options(fn (?Expense $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->amount_piasters))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),

@@ -179,8 +179,8 @@
                             <span class="material-symbols-outlined text-[24px]" aria-hidden="true">biotech</span>
                         </div>
                         <div>
-                            <h3 class="font-title text-title-md text-on-surface">معمل تحاليل طبية</h3>
-                            <p class="font-body text-body-sm text-on-surface-subtle mt-0.5">تحاليل طبية دقيقة وباقات فحص شاملة مع خدمة السحب المنزلي اليومي.</p>
+                            <h3 class="font-title text-title-md text-on-surface">الأشعة والتحاليل الطبية</h3>
+                            <p class="font-body text-body-sm text-on-surface-subtle mt-0.5">أشعة وتحاليل طبية دقيقة وباقات فحص شاملة مع خدمة السحب المنزلي اليومي.</p>
                         </div>
                     </div>
                     <a href="#labs" class="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover shrink-0 self-end sm:self-center">الباقات</a>
@@ -306,13 +306,13 @@
             class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="font-headline text-headline-md text-on-surface">التحاليل والباقات الطبية</h2>
-                    <p class="font-body text-body-sm text-on-surface-muted">باقات فحص شاملة وتحاليل دقيقة مع إمكانية السحب المنزلي</p>
+                    <h2 class="font-headline text-headline-md text-on-surface">الأشعة والتحاليل والباقات الطبية</h2>
+                    <p class="font-body text-body-sm text-on-surface-muted">باقات فحص شاملة وأشعة وتحاليل دقيقة مع إمكانية السحب المنزلي</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" @click="tab = 'all'" :class="tab === 'all' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">الكل</button>
                     <button type="button" @click="tab = 'package'" :class="tab === 'package' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">الباقات</button>
-                    <button type="button" @click="tab = 'lab'" :class="tab === 'lab' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">التحاليل</button>
+                    <button type="button" @click="tab = 'lab'" :class="tab === 'lab' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">الأشعة والتحاليل</button>
                 </div>
             </div>
 

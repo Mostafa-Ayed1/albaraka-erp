@@ -109,7 +109,7 @@ class ManageSettings extends Page implements HasSchemas
                             ->label('رسوم السحب المنزلي (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: Setting::getInt('home_visit_fee_piasters', 0)))
                             ->searchable()
-                            ->optionsLimit(1000)
+                            ->optionsLimit(1500)
                             ->required(),
                         TextInput::make('pending_hold_hours')
                             ->label('مهلة تأكيد الحجز المعلق (ساعات)')

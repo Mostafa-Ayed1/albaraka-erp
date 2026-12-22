@@ -37,7 +37,7 @@ final class Money
         $whole = intdiv($abs, 100);
         $rem = $abs % 100;
 
-        $formattedWhole = number_format($whole, 0, '.', ',');
+        $formattedWhole = (string) $whole;
 
         if ($rem === 0) {
             return "{$sign}{$formattedWhole} ج.م";
@@ -55,7 +55,7 @@ final class Money
         bool $allowZero = false,
         ?int $extraPiasters = null,
         int $min = 10,
-        int $max = 5000,
+        int $max = 10000,
         int $step = 10,
     ): array {
         $options = [];
@@ -65,7 +65,7 @@ final class Money
         }
 
         for ($value = $min; $value <= $max; $value += $step) {
-            $options[(string) $value] = number_format($value) . ' ج.م';
+            $options[(string) $value] = "{$value} ج.م";
         }
 
         if ($extraPiasters !== null && $extraPiasters >= 0) {

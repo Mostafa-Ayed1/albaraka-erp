@@ -14,7 +14,7 @@ enum PartnerKind: string implements HasLabel, HasColor
     {
         return match ($this) {
             self::Prosthetic => 'شركة تركيبات',
-            self::ExternalLab => 'معمل خارجي',
+            self::ExternalLab => 'مركز أشعة / معمل خارجي',
         };
     }
 

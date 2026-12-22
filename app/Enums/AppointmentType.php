@@ -19,7 +19,7 @@ enum AppointmentType: string implements HasLabel, HasColor
             self::Clinic => 'عيادة',
             self::Emergency => 'طوارئ',
             self::Prosthetic => 'تركيبة أسنان',
-            self::Lab => 'معمل',
+            self::Lab => 'أشعة وتحاليل',
             self::Home => 'سحب منزلي',
         };
     }

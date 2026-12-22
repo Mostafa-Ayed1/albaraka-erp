@@ -76,7 +76,7 @@ class DentalLabService
             partner: $effectivePartner,
             partnerCostPiasters: $effectiveCost,
             description: $description,
-            defaultDescription: 'تحليل خارجي',
+            defaultDescription: 'أشعة / تحليل خارجي',
             labMode: $labMode,
             procedureCommissionPercent: self::LAB_DOCTOR_COMMISSION_PERCENT,
             consultationFeePiasters: $consultationFeePiasters,

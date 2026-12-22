@@ -95,7 +95,7 @@ class PayrollActions
                         ->label('المبلغ (ج.م)')
                         ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
                         ->searchable()
-                        ->optionsLimit(1000)
+                        ->optionsLimit(1500)
                         ->required()
                         ->rules([
                             fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($kind, $record): void {

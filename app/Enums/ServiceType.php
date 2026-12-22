@@ -14,7 +14,7 @@ enum ServiceType: string implements HasLabel, HasColor
     {
         return match ($this) {
             self::Package => 'باقة',
-            self::Lab => 'تحليل',
+            self::Lab => 'أشعة / تحليل',
         };
     }
 

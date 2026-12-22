@@ -37,11 +37,11 @@ class DentalLabResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingOffice2;
 
-    protected static ?string $navigationLabel = 'التركيبات والمعامل الخارجية';
+    protected static ?string $navigationLabel = 'التركيبات والأشعة والمعامل الخارجية';
 
-    protected static ?string $modelLabel = 'شركة / معمل خارجي';
+    protected static ?string $modelLabel = 'شركة / مركز خارجي';
 
-    protected static ?string $pluralModelLabel = 'شركات التركيبات والمعامل الخارجية';
+    protected static ?string $pluralModelLabel = 'شركات التركيبات والأشعة والمعامل الخارجية';
 
     protected static ?int $navigationSort = 7;
 
@@ -49,7 +49,7 @@ class DentalLabResource extends Resource
     {
         return $schema
             ->components([
-                Section::make('بيانات الشركة / المعمل الخارجي')
+                Section::make('بيانات الشركة / المركز الخارجي')
                     ->columns(2)
                     ->schema([
                         Select::make('kind')

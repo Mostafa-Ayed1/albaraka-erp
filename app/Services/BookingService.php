@@ -652,7 +652,7 @@ class BookingService
                 $appointment->items()->create([
                     'service_id' => null,
                     'item_type' => ItemType::Lab,
-                    'item_name_snapshot' => filled($customDescription) ? trim($customDescription) : 'تحليل طبي',
+                    'item_name_snapshot' => filled($customDescription) ? trim($customDescription) : 'أشعة / تحليل طبي',
                     'unit_price_piasters' => $customPricePiasters,
                     'quantity' => 1,
                     'line_total_piasters' => $customPricePiasters,
