@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\SlugGenerator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -55,5 +56,10 @@ class Specialty extends Model
     public function availableDoctors(): HasMany
     {
         return $this->hasMany(Doctor::class)->where('is_available', true);
+    }
+
+    public function workstations(): BelongsToMany
+    {
+        return $this->belongsToMany(Workstation::class, 'specialty_workstation')->withTimestamps();
     }
 }

@@ -22,15 +22,20 @@ class LatestPendingAppointments extends TableWidget
 
     public function table(Table $table): Table
     {
+        $user = auth()->user();
+        $query = Appointment::query()
+            ->with(['doctor', 'items'])
+            ->where('status', AppointmentStatus::Pending->value)
+            ->where('source', AppointmentSource::Website->value)
+            ->latest('id')
+            ->limit(5);
+
+        if ($user) {
+            $user->scopeAccessibleAppointments($query);
+        }
+
         return $table
-            ->query(
-                Appointment::query()
-                    ->with(['doctor', 'items'])
-                    ->where('status', AppointmentStatus::Pending->value)
-                    ->where('source', AppointmentSource::Website->value)
-                    ->latest('id')
-                    ->limit(5)
-            )
+            ->query($query)
             ->paginated(false)
             ->columns([
                 TextColumn::make('booking_code')

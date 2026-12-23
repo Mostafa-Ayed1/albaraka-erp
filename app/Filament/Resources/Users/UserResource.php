@@ -60,6 +60,14 @@ class UserResource extends Resource
                             ->multiple()
                             ->preload()
                             ->required(),
+                        Select::make('workstations')
+                            ->label('الأجهزة المصرح له بها')
+                            ->relationship('workstations', 'name')
+                            ->multiple()
+                            ->preload()
+                            ->searchable()
+                            ->helperText('اتركه فارغاً للسماح بكل الأجهزة والعيادات، أو اختر أجهزة محددة لتقييد الموظف بالعيادات المرتبطة بها. (حسابات owner مسموح لها دائمًا بكل الأجهزة والعيادات).')
+                            ->columnSpanFull(),
                     ]),
             ]);
     }
@@ -71,6 +79,7 @@ class UserResource extends Resource
                 TextColumn::make('name')->label('الاسم')->searchable(),
                 TextColumn::make('email')->label('البريد الإلكتروني')->searchable(),
                 TextColumn::make('roles.name')->label('الدور')->badge(),
+                TextColumn::make('workstations.name')->label('الأجهزة')->badge()->color('info')->placeholder('كل الأجهزة'),
                 TextColumn::make('created_at')->label('تاريخ الإنشاء')->date('Y-m-d'),
             ])
             ->recordActions([

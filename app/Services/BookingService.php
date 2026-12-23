@@ -1092,7 +1092,9 @@ class BookingService
     protected function notifyStaffOfNewWebsiteBooking(Appointment $appointment): void
     {
         try {
-            $recipients = User::permission('appointments.view')->get();
+            $recipients = User::permission('appointments.view')
+                ->get()
+                ->filter(fn (User $staff): bool => $staff->canAccessAppointment($appointment));
             if ($recipients->isEmpty()) {
                 return;
             }

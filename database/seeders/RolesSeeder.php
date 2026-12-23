@@ -27,6 +27,7 @@ class RolesSeeder extends Seeder
         'news.manage',
         'settings.manage',
         'users.manage',
+        'workstations.manage',
         'activity_log.view',
         'employees.manage',
         'payroll.view',

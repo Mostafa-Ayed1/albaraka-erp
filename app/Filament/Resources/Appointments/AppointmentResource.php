@@ -44,11 +44,25 @@ class AppointmentResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = Appointment::query()
-            ->where('status', AppointmentStatus::Pending->value)
-            ->count();
+        $query = Appointment::query()
+            ->where('status', AppointmentStatus::Pending->value);
+
+        $user = auth()->user();
+        if ($user) {
+            $user->scopeAccessibleAppointments($query);
+        }
+
+        $count = $query->count();
 
         return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = auth()->user();
+
+        return $user ? $user->scopeAccessibleAppointments($query) : $query;
     }
 
     public static function getNavigationBadgeColor(): string|array|null
@@ -249,7 +263,17 @@ class AppointmentResource extends Resource
                     ->options(AppointmentType::class),
                 SelectFilter::make('doctor_id')
                     ->label('الطبيب')
-                    ->relationship('doctor', 'name'),
+                    ->relationship(
+                        'doctor',
+                        'name',
+                        function (Builder $query): Builder {
+                            $allowed = auth()->user()?->allowedSpecialtyIds();
+
+                            return $allowed !== null
+                                ? $query->whereIn('specialty_id', empty($allowed) ? [0] : $allowed)
+                                : $query;
+                        },
+                    ),
                 Filter::make('today')
                     ->label('حجوزات اليوم')
                     ->query(fn (Builder $query): Builder => $query->whereDate('appointment_date', today('Africa/Cairo'))),

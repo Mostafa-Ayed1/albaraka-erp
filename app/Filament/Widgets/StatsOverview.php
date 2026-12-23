@@ -19,35 +19,58 @@ class StatsOverview extends StatsOverviewWidget
     protected function getStats(): array
     {
         $today = today('Africa/Cairo')->toDateString();
+        $user = auth()->user();
 
-        $todayBookings = Appointment::query()
+        $todayBookingsQuery = Appointment::query()
             ->whereDate('appointment_date', $today)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value)
-            ->count();
+            ->where('status', '!=', AppointmentStatus::Cancelled->value);
+        if ($user) {
+            $user->scopeAccessibleAppointments($todayBookingsQuery);
+        }
+        $todayBookings = $todayBookingsQuery->count();
 
-        $pendingCount = Appointment::query()
-            ->where('status', AppointmentStatus::Pending->value)
-            ->count();
+        $pendingQuery = Appointment::query()
+            ->where('status', AppointmentStatus::Pending->value);
+        if ($user) {
+            $user->scopeAccessibleAppointments($pendingQuery);
+        }
+        $pendingCount = $pendingQuery->count();
 
         $cashNet = (int) Payment::query()
             ->whereDate('paid_at', $today)
             ->where('method', PaymentMethod::Cash->value)
+            ->when(
+                $user && $user->hasWorkstationRestrictions(),
+                fn ($q) => $q->whereHas('appointment', fn ($aq) => $user->scopeAccessibleAppointments($aq)),
+            )
             ->selectRaw("COALESCE(SUM(CASE WHEN kind = ? THEN amount_piasters ELSE -amount_piasters END), 0) as net", [PaymentKind::Payment->value])
             ->value('net');
 
         $electronicNet = (int) Payment::query()
             ->whereDate('paid_at', $today)
             ->whereIn('method', [PaymentMethod::Card->value, PaymentMethod::Wallet->value, PaymentMethod::Instapay->value])
+            ->when(
+                $user && $user->hasWorkstationRestrictions(),
+                fn ($q) => $q->whereHas('appointment', fn ($aq) => $user->scopeAccessibleAppointments($aq)),
+            )
             ->selectRaw("COALESCE(SUM(CASE WHEN kind = ? THEN amount_piasters ELSE -amount_piasters END), 0) as net", [PaymentKind::Payment->value])
             ->value('net');
 
-        $todayRemaining = (int) Appointment::query()
+        $todayRemainingQuery = Appointment::query()
             ->whereDate('appointment_date', $today)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->where('status', '!=', AppointmentStatus::Cancelled->value);
+        if ($user) {
+            $user->scopeAccessibleAppointments($todayRemainingQuery);
+        }
+        $todayRemaining = (int) $todayRemainingQuery
             ->selectRaw('COALESCE(SUM(total_piasters - paid_piasters), 0) as rem')
             ->value('rem');
 
-        $availableDoctors = Doctor::query()->where('is_available', true)->count();
+        $allowedSpecialties = $user?->allowedSpecialtyIds();
+        $availableDoctors = Doctor::query()
+            ->where('is_available', true)
+            ->when($allowedSpecialties !== null, fn ($q) => $q->whereIn('specialty_id', empty($allowedSpecialties) ? [0] : $allowedSpecialties))
+            ->count();
 
         return [
             Stat::make('حجوزات اليوم', $todayBookings)

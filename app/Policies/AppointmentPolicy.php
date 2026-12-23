@@ -14,7 +14,7 @@ class AppointmentPolicy
 
     public function view(User $user, Appointment $appointment): bool
     {
-        return $user->can('appointments.view');
+        return $user->can('appointments.view') && $user->canAccessAppointment($appointment);
     }
 
     public function create(User $user): bool
@@ -24,7 +24,9 @@ class AppointmentPolicy
 
     public function update(User $user, Appointment $appointment): bool
     {
-        return $user->can('appointments.update') && ! $appointment->isLockedForEditing();
+        return $user->can('appointments.update')
+            && ! $appointment->isLockedForEditing()
+            && $user->canAccessAppointment($appointment);
     }
 
     public function delete(User $user, Appointment $appointment): bool

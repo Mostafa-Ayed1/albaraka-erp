@@ -31,6 +31,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
@@ -95,8 +96,8 @@ class CreateAppointment extends CreateRecord
                     ->schema([
                         Radio::make('type')
                             ->label('نوع الحجز')
-                            ->options(AppointmentType::class)
-                            ->default(AppointmentType::Clinic->value)
+                            ->options(fn (): array => $this->allowedTypeOptions())
+                            ->default(fn (): string => (string) (array_key_first($this->allowedTypeOptions()) ?? AppointmentType::Clinic->value))
                             ->inline()
                             ->required()
                             ->live()
@@ -122,12 +123,17 @@ class CreateAppointment extends CreateRecord
 
                         Select::make('specialty_id')
                             ->label('التخصص (اختياري للتصفية)')
-                            ->options(fn (): array => Specialty::query()
-                                ->where('is_active', true)
-                                ->whereHas('availableDoctors')
-                                ->orderBy('sort_order')
-                                ->pluck('name', 'id')
-                                ->all())
+                            ->options(function (): array {
+                                $allowed = auth()->user()?->allowedSpecialtyIds();
+
+                                return Specialty::query()
+                                    ->where('is_active', true)
+                                    ->whereHas('availableDoctors')
+                                    ->when($allowed !== null, fn ($q) => $q->whereIn('id', empty($allowed) ? [0] : $allowed))
+                                    ->orderBy('sort_order')
+                                    ->pluck('name', 'id')
+                                    ->all();
+                            })
                             ->searchable()
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
                             ->live()
@@ -137,10 +143,12 @@ class CreateAppointment extends CreateRecord
                             ->label(fn (Get $get): string => $this->typeValue($get) === AppointmentType::Emergency->value ? 'الطبيب (اختياري — 50%)' : 'الطبيب')
                             ->options(function (Get $get): array {
                                 $specialtyId = $get('specialty_id');
+                                $allowed = auth()->user()?->allowedSpecialtyIds();
 
                                 return Doctor::query()
                                     ->with('specialty')
                                     ->where('is_available', true)
+                                    ->when($allowed !== null, fn ($q) => $q->whereIn('specialty_id', empty($allowed) ? [0] : $allowed))
                                     ->when($specialtyId, fn ($q) => $q->where('specialty_id', $specialtyId))
                                     ->orderBy('name')
                                     ->get()
@@ -413,6 +421,7 @@ class CreateAppointment extends CreateRecord
         /** @var BookingService $bookingService */
         $bookingService = app(BookingService::class);
         $type = $data['type'] instanceof AppointmentType ? $data['type'] : AppointmentType::from($data['type']);
+        $staff = auth()->user();
 
         $payment = [
             'choice' => $data['payment_choice'] ?? 'full',
@@ -426,6 +435,9 @@ class CreateAppointment extends CreateRecord
 
         if ($type === AppointmentType::Clinic) {
             $doctor = Doctor::query()->findOrFail($data['doctor_id']);
+            if ($staff && ! $staff->canAccessDoctor($doctor)) {
+                throw new AuthorizationException('هذا الجهاز غير مصرح له بالحجز في هذه العيادة.');
+            }
 
             return $bookingService->createClinic(
                 $doctor,
@@ -436,14 +448,20 @@ class CreateAppointment extends CreateRecord
                 AppointmentSource::Walkin,
                 $data['notes'] ?? null,
                 $payment,
-                auth()->user(),
+                $staff,
             );
         }
 
         if ($type === AppointmentType::Emergency) {
+            if ($staff && ! $staff->canBookEmergencyOnWorkstations()) {
+                throw new AuthorizationException('هذا الجهاز غير مصرح له بحجز الطوارئ.');
+            }
             $doctor = filled($data['doctor_id'] ?? null)
                 ? Doctor::query()->find($data['doctor_id'])
                 : null;
+            if ($staff && $doctor && ! $staff->canAccessDoctor($doctor)) {
+                throw new AuthorizationException('هذا الجهاز غير مصرح له بالحجز لهذا الطبيب.');
+            }
 
             return $bookingService->createEmergency(
                 $doctor,
@@ -457,12 +475,15 @@ class CreateAppointment extends CreateRecord
                 AppointmentSource::Walkin,
                 $data['notes'] ?? null,
                 $payment,
-                auth()->user(),
+                $staff,
             );
         }
 
         if ($type === AppointmentType::Prosthetic) {
             $doctor = Doctor::query()->findOrFail($data['doctor_id']);
+            if ($staff && ! $staff->canAccessDoctor($doctor)) {
+                throw new AuthorizationException('هذا الجهاز غير مصرح له بالحجز في هذه العيادة.');
+            }
             $lab = filled($data['dental_lab_id'] ?? null)
                 ? DentalLab::query()->find($data['dental_lab_id'])
                 : null;
@@ -480,8 +501,12 @@ class CreateAppointment extends CreateRecord
                 AppointmentSource::Walkin,
                 $data['notes'] ?? null,
                 $payment,
-                auth()->user(),
+                $staff,
             );
+        }
+
+        if ($staff && ! $staff->canBookLabOnWorkstations()) {
+            throw new AuthorizationException('هذا الجهاز غير مصرح له بحجز الأشعة والتحاليل.');
         }
 
         $payment['custom_lab_price_piasters'] = Money::toPiasters($data['lab_price_egp'] ?? 0);
@@ -551,6 +576,35 @@ class CreateAppointment extends CreateRecord
         }
 
         return $sum;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function allowedTypeOptions(): array
+    {
+        $user = auth()->user();
+        $allowedSpecialties = $user?->allowedSpecialtyIds();
+        $canClinics = $allowedSpecialties === null || ! empty($allowedSpecialties);
+        $canEmergency = $user ? $user->canBookEmergencyOnWorkstations() : true;
+        $canLab = $user ? $user->canBookLabOnWorkstations() : true;
+
+        $options = [];
+        if ($canClinics) {
+            $options[AppointmentType::Clinic->value] = AppointmentType::Clinic->getLabel();
+        }
+        if ($canEmergency) {
+            $options[AppointmentType::Emergency->value] = AppointmentType::Emergency->getLabel();
+        }
+        if ($canClinics) {
+            $options[AppointmentType::Prosthetic->value] = AppointmentType::Prosthetic->getLabel();
+        }
+        if ($canLab) {
+            $options[AppointmentType::Lab->value] = AppointmentType::Lab->getLabel();
+            $options[AppointmentType::Home->value] = AppointmentType::Home->getLabel();
+        }
+
+        return $options;
     }
 
     protected function typeValue(Get $get): ?string
