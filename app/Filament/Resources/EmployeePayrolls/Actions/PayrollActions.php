@@ -154,6 +154,7 @@ class PayrollActions
             ->color('primary')
             ->icon('heroicon-o-check-circle')
             ->visible(fn (EmployeePayroll $record): bool => $record->status === PayrollStatus::Draft
+                && $record->net_salary_piasters >= 0
                 && (auth()->user()?->can('payroll.settle') ?? false))
             ->modalHeading(fn (EmployeePayroll $record): string => "صرف راتب {$record->employee->name} ({$record->month})")
             ->modalWidth('lg')

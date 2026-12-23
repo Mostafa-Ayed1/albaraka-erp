@@ -16,7 +16,8 @@
         $prostheticBilled = $report['partners']['prosthetic_billed_piasters'];
         $salariesPaid = $report['payroll']['salaries_paid_piasters'];
         $advances = $report['payroll']['advances_piasters'];
-        $salariesAndAdvances = $salariesPaid + $advances;
+        $nurseEarnings = $report['payroll']['nurse_earnings_piasters'] ?? 0;
+        $salariesAndAdvances = $salariesPaid + $advances + $nurseEarnings;
         $netVal = $report['net']['net_after_all_piasters'];
 
         $cards = [
@@ -28,7 +29,7 @@
             ],
             [
                 'title' => 'أتعاب الدكاترة',
-                'subtitle' => 'نصيب المركز من الحالات: ' . $fmt($report['doctors']['total_center_share_piasters']),
+                'subtitle' => 'نصيب المركز من الحالات المدفوعة: ' . $fmt($report['doctors']['total_center_share_piasters']),
                 'amount' => $doctorsShare,
                 'gradient' => 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
             ],
@@ -39,8 +40,8 @@
                 'gradient' => 'linear-gradient(135deg, #F43F5E 0%, #E11D48 100%)',
             ],
             [
-                'title' => 'المرتبات والسلف',
-                'subtitle' => 'مرتبات مصروفة: ' . $fmt($salariesPaid) . ' · سلف: ' . $fmt($advances),
+                'title' => 'المرتبات والسلف والتمريض',
+                'subtitle' => 'مرتبات: ' . $fmt($salariesPaid) . ' · سلف: ' . $fmt($advances) . ' · تمريض: ' . $fmt($nurseEarnings),
                 'amount' => $salariesAndAdvances,
                 'gradient' => 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)',
             ],

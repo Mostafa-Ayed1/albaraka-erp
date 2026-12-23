@@ -22,9 +22,16 @@ class PaymentService
         ?string $reference,
         ?string $note,
         User $by,
+        bool $fromCancellation = false,
     ): Payment {
         if ($kind === PaymentKind::Refund && ! $by->can('payments.refund')) {
             throw new AuthorizationException('ليس لديك صلاحية تسجيل استرداد.');
+        }
+
+        if ($kind === PaymentKind::Refund && ! $fromCancellation) {
+            throw ValidationException::withMessages([
+                'amount' => 'الاسترداد مسموح من مسار إلغاء الحجز فقط.',
+            ]);
         }
 
         if ($amountPiasters <= 0) {
@@ -53,9 +60,9 @@ class PaymentService
                 ]);
             }
 
-            if ($kind === PaymentKind::Refund && $amountPiasters > $ledger) {
+            if ($kind === PaymentKind::Refund && ($ledger <= 0 || $amountPiasters !== $ledger)) {
                 throw ValidationException::withMessages([
-                    'amount' => 'مبلغ الاسترداد أكبر من المبلغ المدفوع.',
+                    'amount' => 'مبلغ الاسترداد يجب أن يساوي كامل المبلغ المدفوع.',
                 ]);
             }
 

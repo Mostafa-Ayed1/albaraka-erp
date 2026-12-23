@@ -17,8 +17,10 @@ class ViewAppointment extends ViewRecord
             AppointmentActions::recordPayment(),
             AppointmentActions::manageEmergency(),
             AppointmentActions::markVisited(),
+            AppointmentActions::reschedule(),
             AppointmentActions::cancel(),
             AppointmentActions::whatsapp(),
+            AppointmentActions::reminderWhatsapp(),
             AppointmentActions::printReceipt(),
         ];
     }

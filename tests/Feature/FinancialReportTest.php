@@ -334,6 +334,10 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         null,
         ['choice' => 'full', 'method' => PaymentMethod::Instapay, 'reference' => 'IP-EV'],
         $owner,
+        null,
+        null,
+        true,
+        'إجراء مسائي بدون تكلفة معمل',
     );
 
     $service = app(FinancialReportService::class);

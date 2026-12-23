@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('appointments:expire-pending')->everyFiveMinutes();
+Schedule::command('appointments:send-reminders')->dailyAt('18:00')->timezone('Africa/Cairo');

@@ -18,7 +18,9 @@ use App\Models\EmployeeAdjustment;
 use App\Models\EmployeePayroll;
 use App\Models\Expense;
 use App\Models\Payment;
+use App\Models\StaffEarning;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 class FinancialReportService
 {
@@ -36,18 +38,40 @@ class FinancialReportService
         $fromUtc = $fromAt->copy()->utc();
         $toUtc = $toAt->copy()->utc();
 
+        // 1. Cash receipts & refunds in the period (Cash Basis)
         $payments = Payment::query()
             ->whereBetween('paid_at', [$fromUtc, $toUtc])
-            ->get(['kind', 'method', 'amount_piasters', 'paid_at']);
+            ->get(['appointment_id', 'kind', 'method', 'amount_piasters', 'paid_at']);
 
+        $paidApptIdsInRange = $payments->pluck('appointment_id')->unique()->filter()->values()->all();
+
+        // First payment timestamp per paid appointment (determines when doctor/nurse earnings become earned under Decision 7: on payment)
+        $firstPaidRows = Payment::query()
+            ->where('kind', PaymentKind::Payment->value)
+            ->selectRaw('appointment_id, MIN(paid_at) as first_paid_at')
+            ->groupBy('appointment_id')
+            ->havingRaw('MIN(paid_at) BETWEEN ? AND ?', [$fromUtc, $toUtc])
+            ->pluck('first_paid_at', 'appointment_id')
+            ->all();
+
+        $earnedApptIds = array_keys($firstPaidRows);
+
+        // Unified appointment query on same basis: period appointment dates OR payments in period
         $appointments = Appointment::query()
             ->leftJoin('doctors', 'doctors.id', '=', 'appointments.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
-            ->whereBetween('appointments.appointment_date', [$fromDate, $toDate])
+            ->where(function ($q) use ($fromDate, $toDate, $paidApptIdsInRange, $earnedApptIds): void {
+                $q->whereBetween('appointments.appointment_date', [$fromDate, $toDate]);
+                $extraIds = array_values(array_unique(array_merge($paidApptIdsInRange, $earnedApptIds)));
+                if (! empty($extraIds)) {
+                    $q->orWhereIn('appointments.id', $extraIds);
+                }
+            })
             ->get([
                 'appointments.id',
                 'appointments.doctor_id',
+                'appointments.appointment_date',
                 'appointments.slot_time',
                 'appointments.total_piasters',
                 'appointments.paid_piasters',
@@ -82,6 +106,37 @@ class FinancialReportService
             ->whereBetween('occurred_on', [$fromDate, $toDate])
             ->get(['kind', 'amount_piasters', 'occurred_on', 'created_at']);
 
+        // Nurse earnings earned when the associated appointment has paid_piasters > 0
+        $nurseEarnings = ! empty($earnedApptIds)
+            ? StaffEarning::query()
+                ->whereIn('appointment_id', $earnedApptIds)
+                ->whereHas('appointment', fn ($q) => $q
+                    ->where('status', '!=', AppointmentStatus::Cancelled->value)
+                    ->where('paid_piasters', '>', 0))
+                ->get(['appointment_id', 'amount_piasters', 'earned_at'])
+            : collect();
+
+        $resolveApptEarnedShift = function (object $appt) use ($firstPaidRows): ?WorkShift {
+            if ((int) $appt->paid_piasters <= 0) {
+                return null;
+            }
+            $firstPaidAt = $firstPaidRows[$appt->id] ?? null;
+            if ($firstPaidAt === null) {
+                return null;
+            }
+
+            return WorkShift::fromCarbon(Carbon::parse($firstPaidAt));
+        };
+
+        $resolveApptBucketShift = function (object $appt) use ($firstPaidRows): WorkShift {
+            $firstPaidAt = $firstPaidRows[$appt->id] ?? null;
+            if ($firstPaidAt !== null) {
+                return WorkShift::fromCarbon(Carbon::parse($firstPaidAt));
+            }
+
+            return WorkShift::fromSlotTime($appt->slot_time);
+        };
+
         // Build per-shift breakdown across all 3 eight-hour shifts + daily/period total
         $shiftsData = [];
         foreach (WorkShift::cases() as $s) {
@@ -98,6 +153,7 @@ class FinancialReportService
                 'expenses_piasters' => 0,
                 'partner_payments_piasters' => 0,
                 'payroll_outflows_piasters' => 0,
+                'nurse_earnings_piasters' => 0,
                 'doctor_share_piasters' => 0,
                 'center_share_piasters' => 0,
                 'total_outflows_piasters' => 0,
@@ -117,13 +173,15 @@ class FinancialReportService
         }
 
         foreach ($appointments as $appt) {
-            $sKey = WorkShift::fromSlotTime($appt->slot_time)->value;
+            $sKey = $resolveApptBucketShift($appt)->value;
             $shiftsData[$sKey]['appointments_count']++;
             $shiftsData[$sKey]['invoiced_total_piasters'] += (int) $appt->total_piasters;
-            $shiftsData[$sKey]['uncollected_piasters'] += (int) ($appt->total_piasters - $appt->paid_piasters);
-            if ($appt->doctor_id !== null) {
-                $shiftsData[$sKey]['doctor_share_piasters'] += (int) $appt->doctor_share_piasters;
-                $shiftsData[$sKey]['center_share_piasters'] += (int) $appt->center_share_piasters;
+            $shiftsData[$sKey]['uncollected_piasters'] += max(0, (int) ($appt->total_piasters - $appt->paid_piasters));
+
+            $earnedShift = $resolveApptEarnedShift($appt);
+            if ($earnedShift !== null && $appt->doctor_id !== null) {
+                $shiftsData[$earnedShift->value]['doctor_share_piasters'] += (int) $appt->doctor_share_piasters;
+                $shiftsData[$earnedShift->value]['center_share_piasters'] += (int) $appt->center_share_piasters;
             }
         }
 
@@ -156,6 +214,12 @@ class FinancialReportService
             }
         }
 
+        foreach ($nurseEarnings as $ne) {
+            $paidAt = $firstPaidRows[$ne->appointment_id] ?? null;
+            $sKey = $paidAt ? WorkShift::fromCarbon(Carbon::parse($paidAt))->value : WorkShift::fromCarbon($ne->earned_at)->value;
+            $shiftsData[$sKey]['nurse_earnings_piasters'] += (int) $ne->amount_piasters;
+        }
+
         $shiftTotalRow = [
             'appointments_count' => 0,
             'invoiced_total_piasters' => 0,
@@ -166,6 +230,7 @@ class FinancialReportService
             'expenses_piasters' => 0,
             'partner_payments_piasters' => 0,
             'payroll_outflows_piasters' => 0,
+            'nurse_earnings_piasters' => 0,
             'doctor_share_piasters' => 0,
             'center_share_piasters' => 0,
             'total_outflows_piasters' => 0,
@@ -176,6 +241,7 @@ class FinancialReportService
             $row['total_outflows_piasters'] = $row['expenses_piasters']
                 + $row['partner_payments_piasters']
                 + $row['payroll_outflows_piasters']
+                + $row['nurse_earnings_piasters']
                 + $row['doctor_share_piasters'];
             $row['net_piasters'] = $row['collected_total_piasters'] - $row['total_outflows_piasters'];
 
@@ -192,7 +258,7 @@ class FinancialReportService
 
         $filteredAppointments = $shift === null
             ? $appointments
-            : $appointments->filter(fn ($a): bool => WorkShift::fromSlotTime($a->slot_time) === $shift);
+            : $appointments->filter(fn ($a): bool => $resolveApptBucketShift($a) === $shift);
 
         $filteredExpenses = $shift === null
             ? $expenses
@@ -210,7 +276,16 @@ class FinancialReportService
             ? $adjustments
             : $adjustments->filter(fn (EmployeeAdjustment $a): bool => WorkShift::fromDateAndCreatedAt($a->occurred_on, $a->created_at) === $shift);
 
-        // 1. Income (collected payments - refunds in range)
+        $filteredNurseEarnings = $shift === null
+            ? $nurseEarnings
+            : $nurseEarnings->filter(function ($ne) use ($firstPaidRows, $shift): bool {
+                $paidAt = $firstPaidRows[$ne->appointment_id] ?? null;
+                $s = $paidAt ? WorkShift::fromCarbon(Carbon::parse($paidAt)) : WorkShift::fromCarbon($ne->earned_at);
+
+                return $s === $shift;
+            });
+
+        // 1. Income (Cash basis: collected payments - refunds in range; invoiced/uncollected on same appointment basis)
         $paymentByMethod = [];
         foreach ($filteredPayments as $p) {
             $mKey = $p->method instanceof PaymentMethod ? $p->method->value : (string) $p->method;
@@ -230,9 +305,10 @@ class FinancialReportService
         }
 
         $invoicedTotal = (int) $filteredAppointments->sum('total_piasters');
-        $uncollectedTotal = (int) $filteredAppointments->sum(fn ($a): int => (int) ($a->total_piasters - $a->paid_piasters));
+        $invoicedPaidTotal = (int) $filteredAppointments->sum('paid_piasters');
+        $uncollectedTotal = max(0, $invoicedTotal - $invoicedPaidTotal);
 
-        // 2. Expenses & Supplies
+        // 2. Expenses & Supplies (includes automatic emergency supplies recorded as Expense)
         $expenseByCat = [];
         foreach ($filteredExpenses as $ex) {
             $cKey = $ex->category instanceof ExpenseCategory ? $ex->category->value : (string) $ex->category;
@@ -311,10 +387,10 @@ class FinancialReportService
             })
             ->all();
 
-        // 4. Doctors' Shares
+        // 4. Doctors' Shares (Earned on payment — Decision 7 Option C & Decision 9 full invoice)
         $doctorBuckets = [];
         foreach ($filteredAppointments as $appt) {
-            if ($appt->doctor_id === null) {
+            if ($appt->doctor_id === null || $resolveApptEarnedShift($appt) === null) {
                 continue;
             }
             $docId = (int) $appt->doctor_id;
@@ -344,8 +420,9 @@ class FinancialReportService
         $totalDoctorShare = (int) collect($doctorRows)->sum('total_doc_piasters');
         $totalCenterShare = (int) collect($doctorRows)->sum('total_center_piasters');
 
-        // 5. Salaries & Advances
+        // 5. Salaries, Advances & Nurse Earnings
         $salariesPaid = (int) $filteredSalaryPays->sum('net_salary_piasters');
+        $totalNurseEarnings = (int) $filteredNurseEarnings->sum('amount_piasters');
 
         $advancesPiasters = 0;
         $penaltiesPiasters = 0;
@@ -360,12 +437,13 @@ class FinancialReportService
             }
         }
 
-        // 6. Net Summary
+        // 6. Cash Net Summary
         $totalOutflows = $totalExpenses
             + $prostheticPaid
             + $externalLabPaid
             + $salariesPaid
             + $advancesPiasters
+            + $totalNurseEarnings
             + $totalDoctorShare;
 
         return [
@@ -380,6 +458,7 @@ class FinancialReportService
             'income' => [
                 'collected_total_piasters' => $collectedTotal,
                 'invoiced_total_piasters' => $invoicedTotal,
+                'invoiced_paid_piasters' => $invoicedPaidTotal,
                 'uncollected_piasters' => $uncollectedTotal,
                 'by_method' => $byMethod,
             ],
@@ -406,6 +485,7 @@ class FinancialReportService
                 'advances_piasters' => $advancesPiasters,
                 'penalties_piasters' => $penaltiesPiasters,
                 'bonuses_piasters' => $bonusesPiasters,
+                'nurse_earnings_piasters' => $totalNurseEarnings,
             ],
             'net' => [
                 'total_outflows_piasters' => $totalOutflows,
@@ -428,12 +508,11 @@ class FinancialReportService
     private function buildSeries(
         Carbon $fromAt,
         Carbon $toAt,
-        \Illuminate\Support\Collection $payments,
-        \Illuminate\Support\Collection $expenses,
-        \Illuminate\Support\Collection $partnerPays,
-        \Illuminate\Support\Collection $salaryPays,
+        Collection $payments,
+        Collection $expenses,
+        Collection $partnerPays,
+        Collection $salaryPays,
     ): array {
-        // Single day -> 6 buckets (4 hours each across full 24h) so a smooth curve is always visible
         if ($fromAt->isSameDay($toAt)) {
             $buckets = [
                 ['label' => '12 ص', 'start' => 0, 'end' => 3, 'income_piasters' => 0, 'outflows_piasters' => 0],
@@ -494,7 +573,6 @@ class FinancialReportService
             ], $buckets);
         }
 
-        // Multi-day range -> daily series
         $days = [];
         $cursor = $fromAt->copy()->startOfDay();
         $end = $toAt->copy()->startOfDay();

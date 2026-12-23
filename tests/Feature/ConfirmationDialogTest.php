@@ -168,7 +168,6 @@ test('reception cannot cancel paid booking while owner can with refund row', fun
     Livewire::test(ListAppointments::class)
         ->callTableAction('cancel', $appt, data: [
             'reason_preset' => 'اعتذار المريض',
-            'refund_amount_egp' => 100,
             'refund_method' => PaymentMethod::Cash->value,
         ])
         ->assertHasNoTableActionErrors();

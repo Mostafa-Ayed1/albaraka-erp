@@ -26,6 +26,7 @@ class Appointment extends Model
         'patient_name',
         'patient_phone',
         'doctor_id',
+        'nurse_id',
         'dental_lab_id',
         'lab_mode',
         'prosthetic_description',
@@ -41,7 +42,10 @@ class Appointment extends Model
         'consultation_doctor_share_piasters',
         'consultation_center_share_piasters',
         'prosthetic_cost_piasters',
+        'explicit_zero_cost',
+        'zero_cost_reason',
         'supplies_cost_piasters',
+        'nurse_fee_piasters',
         'doctor_commission_percent',
         'doctor_share_piasters',
         'center_share_piasters',
@@ -78,7 +82,9 @@ class Appointment extends Model
             'consultation_doctor_share_piasters' => 'integer',
             'consultation_center_share_piasters' => 'integer',
             'prosthetic_cost_piasters' => 'integer',
+            'explicit_zero_cost' => 'boolean',
             'supplies_cost_piasters' => 'integer',
+            'nurse_fee_piasters' => 'integer',
             'doctor_commission_percent' => 'integer',
             'doctor_share_piasters' => 'integer',
             'center_share_piasters' => 'integer',
@@ -113,6 +119,21 @@ class Appointment extends Model
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class);
+    }
+
+    public function nurse(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'nurse_id');
+    }
+
+    public function staffEarnings(): HasMany
+    {
+        return $this->hasMany(StaffEarning::class);
+    }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
     }
 
     public function dentalLab(): BelongsTo

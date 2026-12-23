@@ -4,12 +4,17 @@ namespace App\Services;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\DentalLabTransactionKind;
+use App\Enums\ExpenseCategory;
+use App\Enums\ItemType;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\DentalLabTransaction;
 use App\Models\Doctor;
+use App\Models\Employee;
+use App\Models\Expense;
+use App\Models\StaffEarning;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +28,10 @@ class DentalLabService
 
     public const EMERGENCY_DOCTOR_COMMISSION_PERCENT = 50;
 
+    public function __construct(
+        protected CommissionCalculator $calculator,
+    ) {}
+
     public function applyDentalSettlement(
         Appointment $appointment,
         int $invoiceTotalPiasters,
@@ -32,6 +41,10 @@ class DentalLabService
         User $by,
         ?int $consultationFeePiasters = null,
         ?int $consultationCommissionPercent = null,
+        bool $explicitZeroCost = false,
+        ?string $zeroCostReason = null,
+        ?Employee $nurse = null,
+        int $nurseFeePiasters = 0,
     ): Appointment {
         return $this->persistPartnerSettlement(
             appointment: $appointment,
@@ -46,6 +59,10 @@ class DentalLabService
             consultationCommissionPercent: $consultationCommissionPercent,
             referringDoctor: null,
             by: $by,
+            explicitZeroCost: $explicitZeroCost,
+            zeroCostReason: $zeroCostReason,
+            nurse: $nurse,
+            nurseFeePiasters: $nurseFeePiasters,
         );
     }
 
@@ -60,6 +77,8 @@ class DentalLabService
         User $by,
         ?int $consultationFeePiasters = null,
         ?int $consultationCommissionPercent = null,
+        ?Employee $nurse = null,
+        int $nurseFeePiasters = 0,
     ): Appointment {
         if (! in_array($labMode, ['internal', 'external'], true)) {
             throw ValidationException::withMessages([
@@ -83,6 +102,8 @@ class DentalLabService
             consultationCommissionPercent: $consultationCommissionPercent,
             referringDoctor: $referringDoctor,
             by: $by,
+            nurse: $nurse,
+            nurseFeePiasters: $nurseFeePiasters,
         );
     }
 
@@ -99,12 +120,16 @@ class DentalLabService
         ?int $consultationCommissionPercent,
         ?Doctor $referringDoctor,
         User $by,
+        bool $explicitZeroCost = false,
+        ?string $zeroCostReason = null,
+        ?Employee $nurse = null,
+        int $nurseFeePiasters = 0,
     ): Appointment {
         if (! $by->can('appointments.manage_prosthetics')) {
             throw new AuthorizationException('ليس لديك صلاحية تعديل حساب التركيبات والمعامل.');
         }
 
-        if ($invoiceTotalPiasters < 0 || $partnerCostPiasters < 0) {
+        if ($invoiceTotalPiasters < 0 || $partnerCostPiasters < 0 || $nurseFeePiasters < 0) {
             throw ValidationException::withMessages([
                 'amount' => 'المبالغ يجب أن تكون صفر أو أكبر.',
             ]);
@@ -113,6 +138,12 @@ class DentalLabService
         if ($partnerCostPiasters > 0 && ! $partner) {
             throw ValidationException::withMessages([
                 'dental_lab_id' => 'اختر الشركة أو المعمل الخارجي.',
+            ]);
+        }
+
+        if ($nurseFeePiasters > 0 && ! $nurse) {
+            throw ValidationException::withMessages([
+                'nurse_id' => 'اختر الممرضة عند تحديد أجر التمريض.',
             ]);
         }
 
@@ -129,6 +160,10 @@ class DentalLabService
             $consultationCommissionPercent,
             $referringDoctor,
             $by,
+            $explicitZeroCost,
+            $zeroCostReason,
+            $nurse,
+            $nurseFeePiasters,
         ): Appointment {
             /** @var Appointment $locked */
             $locked = Appointment::query()->with('doctor.specialty')->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
@@ -153,9 +188,21 @@ class DentalLabService
             $consultFee = $consultationFeePiasters ?? ($locked->doctor_id ? $locked->consultation_fee_piasters : 0);
             $consultFee = max(0, $consultFee);
 
-            if ($consultFee + $partnerCostPiasters > $invoiceTotalPiasters) {
+            $procedureAmount = max(0, $invoiceTotalPiasters - $consultFee);
+            $cleanZeroReason = $zeroCostReason !== null ? trim($zeroCostReason) : null;
+
+            // Prevent silent zero-cost prosthetic leak: require cost > 0 OR explicit recorded zero-cost confirmation
+            if ($labMode === null && $procedureAmount > 0 && $partnerCostPiasters === 0) {
+                if (! $explicitZeroCost || blank($cleanZeroReason)) {
+                    throw ValidationException::withMessages([
+                        'prosthetic_cost' => 'حدد شركة التركيبات وتكلفة الشراء، أو فعّل التأكيد الصريح بأن التكلفة صفر مع كتابة السبب.',
+                    ]);
+                }
+            }
+
+            if ($consultFee + $partnerCostPiasters + $nurseFeePiasters > $invoiceTotalPiasters) {
                 throw ValidationException::withMessages([
-                    'prosthetic_cost' => 'مجموع الكشف وتكلفة الجهة الخارجية أكبر من إجمالي الفاتورة.',
+                    'prosthetic_cost' => 'مجموع الكشف وتكلفة الجهة الخارجية وأجر الممرضة أكبر من إجمالي الفاتورة.',
                 ]);
             }
 
@@ -164,10 +211,16 @@ class DentalLabService
                 ?? ($locked->doctor?->effectiveCommissionPercent() ?? 0);
             $consultPercent = max(0, min(100, $consultPercent));
 
-            $consultDocShare = ($consultFee > 0 && $consultPercent > 0)
-                ? intdiv(($consultFee * $consultPercent) + 50, 100)
-                : 0;
-            $consultCenterShare = $consultFee - $consultDocShare;
+            $splits = $this->calculator->calculateWithConsultation(
+                $invoiceTotalPiasters,
+                $consultFee,
+                $consultPercent,
+                $partnerCostPiasters,
+                $nurseFeePiasters,
+                $procedureCommissionPercent,
+            );
+            $consultDocShare = $splits['consult_doctor'];
+            $consultCenterShare = $splits['consult_center'];
 
             $oldLabId = $locked->dental_lab_id;
             $oldCost = $locked->prosthetic_cost_piasters;
@@ -210,21 +263,20 @@ class DentalLabService
                 $this->recalculateLabTotals($lockedPartner);
             }
 
-            // Remaining after consultation & external partner cost is split by procedureCommissionPercent (50% dental, 25% lab)
-            $procedureNet = max(0, $invoiceTotalPiasters - $consultFee - $partnerCostPiasters);
-            $procedureDocShare = ($procedureNet > 0 && $procedureCommissionPercent > 0)
-                ? intdiv(($procedureNet * $procedureCommissionPercent) + 50, 100)
-                : 0;
-            $procedureCenterShare = $procedureNet - $procedureDocShare;
+            // Remaining after consultation, external partner cost, and nurse fee is split by procedureCommissionPercent
+            $procedureDocShare = $splits['procedure_doctor'];
+            $procedureCenterShare = $splits['procedure_center'];
 
-            $totalDoctorShare = $consultDocShare + $procedureDocShare;
-            $totalCenterShare = $consultCenterShare + $procedureCenterShare;
+            $totalDoctorShare = $splits['total_doctor'];
+            $totalCenterShare = $splits['total_center'];
 
             $newPaymentStatus = match (true) {
                 $locked->paid_piasters <= 0 => PaymentStatus::Unpaid,
                 $locked->paid_piasters >= $invoiceTotalPiasters => PaymentStatus::Paid,
                 default => PaymentStatus::Partial,
             };
+
+            $isExplicitZero = $labMode === null && $procedureAmount > 0 && $partnerCostPiasters === 0 && $explicitZeroCost;
 
             $locked->forceFill([
                 'subtotal_piasters' => max(0, $invoiceTotalPiasters - $locked->home_visit_fee_piasters),
@@ -238,10 +290,30 @@ class DentalLabService
                 'lab_mode' => $labMode,
                 'prosthetic_description' => filled($description) ? trim($description) : null,
                 'prosthetic_cost_piasters' => $partnerCostPiasters,
+                'explicit_zero_cost' => $isExplicitZero,
+                'zero_cost_reason' => $isExplicitZero ? $cleanZeroReason : null,
+                'nurse_id' => $nurseFeePiasters > 0 ? $nurse?->id : null,
+                'nurse_fee_piasters' => $nurseFeePiasters,
                 'doctor_commission_percent' => $procedureCommissionPercent,
                 'doctor_share_piasters' => $totalDoctorShare,
                 'center_share_piasters' => $totalCenterShare,
             ])->save();
+
+            $this->syncStaffEarning(
+                $locked,
+                $nurseFeePiasters > 0 ? $nurse : null,
+                $nurseFeePiasters,
+                filled($description) ? trim($description) : $defaultDescription,
+                $by,
+            );
+
+            $this->syncAppointmentItems(
+                $locked,
+                $consultFee,
+                $procedureAmount,
+                $labMode ? ItemType::Lab : ItemType::Prosthetic,
+                filled($description) ? trim($description) : $defaultDescription,
+            );
 
             activity()
                 ->performedOn($locked)
@@ -255,13 +327,17 @@ class DentalLabService
                     'dental_lab_id' => $locked->dental_lab_id,
                     'lab_mode' => $labMode,
                     'prosthetic_cost_piasters' => $partnerCostPiasters,
+                    'explicit_zero_cost' => $isExplicitZero,
+                    'zero_cost_reason' => $isExplicitZero ? $cleanZeroReason : null,
+                    'nurse_id' => $locked->nurse_id,
+                    'nurse_fee_piasters' => $nurseFeePiasters,
                     'procedure_commission_percent' => $procedureCommissionPercent,
                     'doctor_share_piasters' => $totalDoctorShare,
                     'center_share_piasters' => $totalCenterShare,
                 ])
                 ->log($labMode ? 'updated_lab_settlement' : 'updated_dental_settlement');
 
-            return $locked->fresh(['doctor', 'dentalLab', 'items', 'payments']);
+            return $locked->fresh(['doctor', 'nurse', 'dentalLab', 'items', 'payments', 'staffEarnings']);
         });
     }
 
@@ -271,20 +347,29 @@ class DentalLabService
         int $suppliesCostPiasters,
         ?Doctor $doctor,
         User $by,
+        ?Employee $nurse = null,
+        int $nurseFeePiasters = 0,
+        ?string $description = null,
     ): Appointment {
         if (! $by->can('appointments.manage_prosthetics')) {
             throw new AuthorizationException('ليس لديك صلاحية تعديل تسوية الطوارئ والمستلزمات.');
         }
 
-        if ($invoiceTotalPiasters < 0 || $suppliesCostPiasters < 0) {
+        if ($invoiceTotalPiasters < 0 || $suppliesCostPiasters < 0 || $nurseFeePiasters < 0) {
             throw ValidationException::withMessages([
                 'amount' => 'المبالغ يجب أن تكون صفر أو أكبر.',
             ]);
         }
 
-        if ($suppliesCostPiasters > $invoiceTotalPiasters) {
+        if ($nurseFeePiasters > 0 && ! $nurse) {
             throw ValidationException::withMessages([
-                'supplies_cost' => 'مبلغ المستلزمات لا يمكن أن يكون أكبر من إجمالي الفاتورة.',
+                'nurse_id' => 'اختر الممرضة عند تحديد أجر التمريض.',
+            ]);
+        }
+
+        if ($suppliesCostPiasters + $nurseFeePiasters > $invoiceTotalPiasters) {
+            throw ValidationException::withMessages([
+                'supplies_cost' => 'مجموع المستلزمات وأجر الممرضة لا يمكن أن يكون أكبر من إجمالي الفاتورة.',
             ]);
         }
 
@@ -294,6 +379,9 @@ class DentalLabService
             $suppliesCostPiasters,
             $doctor,
             $by,
+            $nurse,
+            $nurseFeePiasters,
+            $description,
         ): Appointment {
             /** @var Appointment $locked */
             $locked = Appointment::query()->with('doctor.specialty')->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
@@ -310,15 +398,38 @@ class DentalLabService
                 ]);
             }
 
+            // Reverse any previous external partner/dental lab charge when converting to emergency settlement
+            if ($locked->dental_lab_id && $locked->prosthetic_cost_piasters > 0) {
+                /** @var DentalLab|null $oldLab */
+                $oldLab = DentalLab::query()->whereKey($locked->dental_lab_id)->lockForUpdate()->first();
+                if ($oldLab) {
+                    DentalLabTransaction::query()->create([
+                        'dental_lab_id' => $oldLab->id,
+                        'appointment_id' => $locked->id,
+                        'kind' => DentalLabTransactionKind::Reversal,
+                        'amount_piasters' => $locked->prosthetic_cost_piasters,
+                        'description' => "تحويل لتسوية الطوارئ — {$locked->patient_name} ({$locked->booking_code})",
+                        'recorded_by' => $by->id,
+                        'occurred_at' => now(),
+                    ]);
+                    $this->recalculateLabTotals($oldLab);
+                }
+            }
+
             if ($doctor) {
                 $locked->setRelation('doctor', $doctor->loadMissing('specialty'));
                 $locked->doctor_id = $doctor->id;
             }
 
-            $netProfit = max(0, $invoiceTotalPiasters - $suppliesCostPiasters);
-            $hasDoctor = $locked->doctor_id !== null;
-            $doctorShare = $hasDoctor ? intdiv(($netProfit * self::EMERGENCY_DOCTOR_COMMISSION_PERCENT) + 50, 100) : 0;
-            $centerShare = $netProfit - $doctorShare;
+            $emSplit = $this->calculator->calculateEmergency(
+                $invoiceTotalPiasters,
+                $suppliesCostPiasters,
+                $nurseFeePiasters,
+                $locked->doctor_id !== null,
+            );
+            $hasDoctor = $emSplit['percent'] !== null;
+            $doctorShare = $emSplit['doctor'];
+            $centerShare = $emSplit['center'];
 
             $newPaymentStatus = match (true) {
                 $locked->paid_piasters <= 0 => PaymentStatus::Unpaid,
@@ -334,11 +445,39 @@ class DentalLabService
                 'consultation_commission_percent' => null,
                 'consultation_doctor_share_piasters' => 0,
                 'consultation_center_share_piasters' => 0,
+                'dental_lab_id' => null,
+                'lab_mode' => null,
+                'prosthetic_description' => null,
+                'prosthetic_cost_piasters' => 0,
+                'explicit_zero_cost' => false,
+                'zero_cost_reason' => null,
                 'supplies_cost_piasters' => $suppliesCostPiasters,
+                'nurse_id' => $nurseFeePiasters > 0 ? $nurse?->id : null,
+                'nurse_fee_piasters' => $nurseFeePiasters,
                 'doctor_commission_percent' => $hasDoctor ? self::EMERGENCY_DOCTOR_COMMISSION_PERCENT : null,
                 'doctor_share_piasters' => $doctorShare,
                 'center_share_piasters' => $centerShare,
             ])->save();
+
+            $descText = filled($description) ? trim($description) : 'خدمة طوارئ';
+
+            $this->syncStaffEarning(
+                $locked,
+                $nurseFeePiasters > 0 ? $nurse : null,
+                $nurseFeePiasters,
+                $descText,
+                $by,
+            );
+
+            $this->syncSuppliesExpense($locked, $suppliesCostPiasters, $by);
+
+            $this->syncAppointmentItems(
+                $locked,
+                0,
+                $invoiceTotalPiasters,
+                ItemType::Emergency,
+                $descText,
+            );
 
             activity()
                 ->performedOn($locked)
@@ -346,12 +485,14 @@ class DentalLabService
                 ->withProperties([
                     'invoice_total_piasters' => $invoiceTotalPiasters,
                     'supplies_cost_piasters' => $suppliesCostPiasters,
+                    'nurse_id' => $locked->nurse_id,
+                    'nurse_fee_piasters' => $nurseFeePiasters,
                     'doctor_share_piasters' => $doctorShare,
                     'center_share_piasters' => $centerShare,
                 ])
                 ->log('updated_emergency_settlement');
 
-            return $locked->fresh(['doctor', 'items', 'payments']);
+            return $locked->fresh(['doctor', 'nurse', 'items', 'payments', 'staffEarnings']);
         });
     }
 
@@ -424,31 +565,129 @@ class DentalLabService
 
     public function reverseAppointmentProstheticIfAny(Appointment $appointment, User $by): void
     {
-        if (! $appointment->dental_lab_id || $appointment->prosthetic_cost_piasters <= 0) {
-            return;
+        if ($appointment->dental_lab_id && $appointment->prosthetic_cost_piasters > 0) {
+            /** @var DentalLab|null $lab */
+            $lab = DentalLab::query()->whereKey($appointment->dental_lab_id)->lockForUpdate()->first();
+            if ($lab) {
+                DentalLabTransaction::query()->create([
+                    'dental_lab_id' => $lab->id,
+                    'appointment_id' => $appointment->id,
+                    'kind' => DentalLabTransactionKind::Reversal,
+                    'amount_piasters' => $appointment->prosthetic_cost_piasters,
+                    'description' => "إلغاء حجز {$appointment->booking_code} — {$appointment->patient_name}",
+                    'recorded_by' => $by->id,
+                    'occurred_at' => now(),
+                ]);
+
+                $this->recalculateLabTotals($lab);
+            }
         }
 
-        /** @var DentalLab|null $lab */
-        $lab = DentalLab::query()->whereKey($appointment->dental_lab_id)->lockForUpdate()->first();
-        if ($lab) {
-            DentalLabTransaction::query()->create([
-                'dental_lab_id' => $lab->id,
-                'appointment_id' => $appointment->id,
-                'kind' => DentalLabTransactionKind::Reversal,
-                'amount_piasters' => $appointment->prosthetic_cost_piasters,
-                'description' => "إلغاء حجز {$appointment->booking_code} — {$appointment->patient_name}",
-                'recorded_by' => $by->id,
-                'occurred_at' => now(),
-            ]);
-
-            $this->recalculateLabTotals($lab);
-        }
+        $appointment->staffEarnings()->delete();
+        Expense::withTrashed()->where('appointment_id', $appointment->id)->forceDelete();
 
         $appointment->forceFill([
+            'dental_lab_id' => null,
             'prosthetic_cost_piasters' => 0,
+            'supplies_cost_piasters' => 0,
+            'nurse_fee_piasters' => 0,
             'doctor_share_piasters' => 0,
             'center_share_piasters' => 0,
         ])->save();
+    }
+
+    public function syncSuppliesExpense(Appointment $appointment, int $suppliesCostPiasters, ?User $by): void
+    {
+        Expense::withTrashed()->where('appointment_id', $appointment->id)->forceDelete();
+
+        if ($suppliesCostPiasters <= 0 || $appointment->status === AppointmentStatus::Cancelled) {
+            return;
+        }
+
+        Expense::query()->create([
+            'appointment_id' => $appointment->id,
+            'category' => ExpenseCategory::Supplies,
+            'title' => "مستلزمات طوارئ — {$appointment->booking_code}",
+            'amount_piasters' => $suppliesCostPiasters,
+            'payment_method' => PaymentMethod::Cash,
+            'expense_date' => $appointment->appointment_date?->toDateString() ?? now('Africa/Cairo')->toDateString(),
+            'notes' => "مصروف مستلزمات مسجل تلقائياً عن حالة {$appointment->patient_name}",
+            'recorded_by' => $by?->id,
+        ]);
+    }
+
+    public function syncStaffEarning(
+        Appointment $appointment,
+        ?Employee $nurse,
+        int $amountPiasters,
+        string $description,
+        User $by,
+    ): void {
+        $appointment->staffEarnings()->delete();
+
+        if (! $nurse || $amountPiasters <= 0) {
+            return;
+        }
+
+        StaffEarning::query()->create([
+            'appointment_id' => $appointment->id,
+            'employee_id' => $nurse->id,
+            'amount_piasters' => $amountPiasters,
+            'description' => $description,
+            'recorded_by' => $by->id,
+            'earned_at' => now(),
+        ]);
+    }
+
+    public function syncAppointmentItems(
+        Appointment $appointment,
+        int $consultFeePiasters,
+        int $procedureAmountPiasters,
+        ItemType $procedureItemType,
+        string $procedureName,
+    ): void {
+        if ($procedureItemType === ItemType::Lab && $consultFeePiasters === 0) {
+            $existingSum = (int) $appointment->items()->sum('line_total_piasters');
+            if ($existingSum === (int) $appointment->total_piasters && $appointment->items()->exists()) {
+                return;
+            }
+        }
+
+        $appointment->items()->delete();
+
+        if ($consultFeePiasters > 0) {
+            $docName = $appointment->doctor?->name ?? 'الطبيب';
+            $appointment->items()->create([
+                'service_id' => null,
+                'item_type' => ItemType::Consultation,
+                'item_name_snapshot' => "كشف {$docName}",
+                'unit_price_piasters' => $consultFeePiasters,
+                'quantity' => 1,
+                'line_total_piasters' => $consultFeePiasters,
+            ]);
+        }
+
+        if ($procedureAmountPiasters > 0) {
+            $appointment->items()->create([
+                'service_id' => null,
+                'item_type' => $procedureItemType,
+                'item_name_snapshot' => $procedureName,
+                'unit_price_piasters' => $procedureAmountPiasters,
+                'quantity' => 1,
+                'line_total_piasters' => $procedureAmountPiasters,
+            ]);
+        }
+
+        if ($appointment->home_visit_fee_piasters > 0) {
+            $appointment->items()->create([
+                'service_id' => null,
+                'item_type' => ItemType::Lab,
+                'item_name_snapshot' => 'رسوم زيارة منزلية',
+                'unit_price_piasters' => $appointment->home_visit_fee_piasters,
+                'quantity' => 1,
+                'line_total_piasters' => $appointment->home_visit_fee_piasters,
+            ]);
+        }
     }
 
     public function recalculateLabTotals(DentalLab $lab): void

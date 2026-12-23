@@ -55,4 +55,9 @@ class Employee extends Model
     {
         return $this->hasMany(EmployeeAdjustment::class)->orderByDesc('occurred_on')->orderByDesc('id');
     }
+
+    public function earnings(): HasMany
+    {
+        return $this->hasMany(StaffEarning::class)->orderByDesc('earned_at')->orderByDesc('id');
+    }
 }

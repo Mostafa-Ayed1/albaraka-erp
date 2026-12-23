@@ -176,6 +176,7 @@ class DoctorFeesReportPage extends Page
             ->join('doctors', 'doctors.id', '=', 'appointments.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
+            ->where('appointments.paid_piasters', '>', 0)
             ->whereBetween('appointments.appointment_date', [$from, $to])
             ->when($shiftFilter !== null, fn (Builder $q) => $q->whereBetween('appointments.slot_time', $shiftFilter->slotTimeBounds()))
             ->when($this->specialtyId !== '', fn (Builder $q) => $q->where('doctors.specialty_id', (int) $this->specialtyId))
@@ -194,7 +195,7 @@ class DoctorFeesReportPage extends Page
                 specialties.name as specialty_name,
                 specialties.default_commission_percent as specialty_commission_percent,
                 COALESCE(SUM(appointments.total_piasters), 0) as gross_piasters,
-                COALESCE(SUM(appointments.prosthetic_cost_piasters + appointments.supplies_cost_piasters), 0) as lab_deduction_piasters,
+                COALESCE(SUM(appointments.prosthetic_cost_piasters + appointments.supplies_cost_piasters + appointments.nurse_fee_piasters), 0) as lab_deduction_piasters,
                 COALESCE(SUM(appointments.doctor_share_piasters), 0) as due_piasters'
             )
             ->groupBy(

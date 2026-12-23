@@ -15,6 +15,7 @@ class Expense extends Model
     use LogsActivity, SoftDeletes;
 
     protected $fillable = [
+        'appointment_id',
         'category',
         'title',
         'amount_piasters',
@@ -38,6 +39,11 @@ class Expense extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logFillable()->logOnlyDirty();
+    }
+
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
     }
 
     public function recordedBy(): BelongsTo

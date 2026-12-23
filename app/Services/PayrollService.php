@@ -178,6 +178,12 @@ class PayrollService
 
             $this->recalculateFromLedger($locked);
 
+            if ($locked->net_salary_piasters < 0) {
+                throw ValidationException::withMessages([
+                    'net_salary_piasters' => 'لا يمكن صرف راتب صافي قيمته أقل من صفر.',
+                ]);
+            }
+
             $locked->forceFill([
                 'status' => PayrollStatus::Paid,
                 'paid_at' => now(),

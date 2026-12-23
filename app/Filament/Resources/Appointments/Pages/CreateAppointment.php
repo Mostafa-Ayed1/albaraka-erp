@@ -10,10 +10,12 @@ use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\Doctor;
+use App\Models\Employee;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Specialty;
 use App\Services\BookingService;
+use App\Services\CommissionCalculator;
 use App\Services\DentalLabService;
 use App\Support\Money;
 use App\Support\PhoneNormalizer;
@@ -24,6 +26,7 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -215,21 +218,43 @@ class CreateAppointment extends CreateRecord
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->maxLength(255),
 
+                        Select::make('nurse_id')
+                            ->label('الممرضة (اختياري)')
+                            ->options(fn (): array => Employee::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
+                            ->searchable()
+                            ->preload()
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Emergency->value, AppointmentType::Prosthetic->value], true))
+                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Emergency->value, AppointmentType::Prosthetic->value], true)
+                                && Money::toPiasters($get('nurse_fee_egp') ?? 0) > 0)
+                            ->live(),
+
+                        Select::make('nurse_fee_egp')
+                            ->label('أجر الممرضة المخصوم أولاً (ج.م)')
+                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
+                            ->searchable()
+                            ->optionsLimit(1500)
+                            ->default('0')
+                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Emergency->value, AppointmentType::Prosthetic->value], true))
+                            ->live(),
+
                         Placeholder::make('emergency_split_preview')
-                            ->label('توزيع عيادة الطوارئ (بعد خصم المستلزمات)')
+                            ->label('توزيع عيادة الطوارئ (بعد خصم المستلزمات وأجر الممرضة)')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->content(function (Get $get): HtmlString {
                                 $total = Money::toPiasters($get('emergency_price_egp') ?? 0);
                                 $supplies = min($total, max(0, Money::toPiasters($get('supplies_cost_egp') ?? 0)));
-                                $net = max(0, $total - $supplies);
-                                $hasDoctor = filled($get('doctor_id'));
-                                $docShare = $hasDoctor ? intdiv(($net * 50) + 50, 100) : 0;
-                                $centerShare = $net - $docShare;
+                                $nurseFee = min(max(0, $total - $supplies), max(0, Money::toPiasters($get('nurse_fee_egp') ?? 0)));
+                                $split = app(CommissionCalculator::class)->calculateEmergency(
+                                    $total,
+                                    $supplies,
+                                    $nurseFee,
+                                    filled($get('doctor_id')),
+                                );
 
                                 return new HtmlString(
-                                    'الصافي: <strong>' . e(Money::format($net)) . '</strong> · '
-                                    . 'الطبيب (50%): <strong>' . e(Money::format($docShare)) . '</strong> · '
-                                    . 'المركز (50%): <strong>' . e(Money::format($centerShare)) . '</strong>'
+                                    'الصافي: <strong>' . e(Money::format($split['net'])) . '</strong> · '
+                                    . 'الطبيب (50%): <strong>' . e(Money::format($split['doctor'])) . '</strong> · '
+                                    . 'المركز (50%): <strong>' . e(Money::format($split['center'])) . '</strong>'
                                 );
                             })
                             ->columnSpan(['default' => 1, 'xl' => 2]),
@@ -253,8 +278,10 @@ class CreateAppointment extends CreateRecord
                                 ->all())
                             ->searchable()
                             ->preload()
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
-                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && Money::toPiasters($get('prosthetic_cost_egp')) > 0),
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && ! (bool) $get('explicit_zero_cost'))
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value
+                                && ! (bool) $get('explicit_zero_cost')
+                                && Money::toPiasters($get('prosthetic_cost_egp')) > 0),
 
                         Select::make('prosthetic_cost_egp')
                             ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
@@ -262,8 +289,32 @@ class CreateAppointment extends CreateRecord
                             ->searchable()
                             ->optionsLimit(1500)
                             ->default('0')
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
-                            ->live(),
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && ! (bool) $get('explicit_zero_cost'))
+                            ->live()
+                            ->rules([
+                                fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
+                                    if ($this->typeValue($get) !== AppointmentType::Prosthetic->value || (bool) $get('explicit_zero_cost')) {
+                                        return;
+                                    }
+                                    if (Money::toPiasters($value ?? 0) <= 0) {
+                                        $fail('حدد تكلفة شركة التركيبات أو فعّل خيار «بدون تكلفة شركة (صفر صريح)».');
+                                    }
+                                },
+                            ]),
+
+                        Toggle::make('explicit_zero_cost')
+                            ->label('بدون تكلفة شركة (صفر صريح)')
+                            ->default(false)
+                            ->inline(false)
+                            ->live()
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value),
+
+                        TextInput::make('zero_cost_reason')
+                            ->label('سبب تسجيل التكلفة صفر')
+                            ->placeholder('مثال: تركيبة جاهزة بالعيادة / إجراء بدون معمل...')
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && (bool) $get('explicit_zero_cost'))
+                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && (bool) $get('explicit_zero_cost'))
+                            ->maxLength(255),
 
                         TextInput::make('prosthetic_description')
                             ->label('نوع / وصف التركيبة')
@@ -463,6 +514,11 @@ class CreateAppointment extends CreateRecord
                 throw new AuthorizationException('هذا الجهاز غير مصرح له بالحجز لهذا الطبيب.');
             }
 
+            $nurse = filled($data['nurse_id'] ?? null)
+                ? Employee::query()->find($data['nurse_id'])
+                : null;
+            $nurseFee = Money::toPiasters($data['nurse_fee_egp'] ?? 0);
+
             return $bookingService->createEmergency(
                 $doctor,
                 $data['appointment_date'],
@@ -476,6 +532,10 @@ class CreateAppointment extends CreateRecord
                 $data['notes'] ?? null,
                 $payment,
                 $staff,
+                null,
+                null,
+                $nurse,
+                $nurseFee,
             );
         }
 
@@ -484,8 +544,12 @@ class CreateAppointment extends CreateRecord
             if ($staff && ! $staff->canAccessDoctor($doctor)) {
                 throw new AuthorizationException('هذا الجهاز غير مصرح له بالحجز في هذه العيادة.');
             }
-            $lab = filled($data['dental_lab_id'] ?? null)
+            $explicitZeroCost = (bool) ($data['explicit_zero_cost'] ?? false);
+            $lab = ! $explicitZeroCost && filled($data['dental_lab_id'] ?? null)
                 ? DentalLab::query()->find($data['dental_lab_id'])
+                : null;
+            $nurse = filled($data['nurse_id'] ?? null)
+                ? Employee::query()->find($data['nurse_id'])
                 : null;
 
             return $bookingService->createProsthetic(
@@ -496,12 +560,18 @@ class CreateAppointment extends CreateRecord
                 $data['patient_phone'],
                 Money::toPiasters($data['prosthetic_price_egp'] ?? 0),
                 $lab,
-                Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
+                $explicitZeroCost ? 0 : Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
                 $data['prosthetic_description'] ?? null,
                 AppointmentSource::Walkin,
                 $data['notes'] ?? null,
                 $payment,
                 $staff,
+                null,
+                null,
+                $explicitZeroCost,
+                $data['zero_cost_reason'] ?? null,
+                $nurse,
+                Money::toPiasters($data['nurse_fee_egp'] ?? 0),
             );
         }
 

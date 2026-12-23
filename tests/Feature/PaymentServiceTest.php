@@ -58,7 +58,7 @@ test('payment above remaining and non-cash without reference are rejected', func
         ->toThrow(ValidationException::class);
 });
 
-test('refund requires permission and cannot exceed paid amount', function (): void {
+test('refund requires permission, cancellation path, and full paid amount', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('owner');
     $reception = User::factory()->create();
@@ -69,16 +69,27 @@ test('refund requires permission and cannot exceed paid amount', function (): vo
 
     $service->record($appt, PaymentKind::Payment, 15000, PaymentMethod::Cash, null, null, $reception);
 
-    expect(fn () => $service->record($appt, PaymentKind::Refund, 5000, PaymentMethod::Cash, null, null, $reception))
+    // Reception cannot refund
+    expect(fn () => $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, null, $reception, fromCancellation: true))
         ->toThrow(AuthorizationException::class);
 
-    expect(fn () => $service->record($appt, PaymentKind::Refund, 20000, PaymentMethod::Cash, null, null, $owner))
+    // Non-cancellation refund is rejected even by owner
+    expect(fn () => $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, 'مباشر', $owner))
         ->toThrow(ValidationException::class);
 
-    $service->record($appt, PaymentKind::Refund, 5000, PaymentMethod::Cash, null, 'فرق', $owner);
+    // Partial refund is rejected even from cancellation path
+    expect(fn () => $service->record($appt, PaymentKind::Refund, 5000, PaymentMethod::Cash, null, 'جزئي', $owner, fromCancellation: true))
+        ->toThrow(ValidationException::class);
+
+    // Over-refund is rejected
+    expect(fn () => $service->record($appt, PaymentKind::Refund, 20000, PaymentMethod::Cash, null, null, $owner, fromCancellation: true))
+        ->toThrow(ValidationException::class);
+
+    // Full refund via cancellation path succeeds
+    $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, 'إلغاء الحجز', $owner, fromCancellation: true);
     $appt->refresh();
-    expect($appt->paid_piasters)->toBe(10000)
-        ->and($appt->payment_status)->toBe(PaymentStatus::Partial);
+    expect($appt->paid_piasters)->toBe(0)
+        ->and($appt->payment_status)->toBe(PaymentStatus::Unpaid);
 });
 
 test('payments are immutable and throw on update or delete', function (): void {

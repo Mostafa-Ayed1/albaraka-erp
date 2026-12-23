@@ -6,24 +6,20 @@ use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\AppointmentType;
 use App\Enums\ItemType;
-use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\ServiceType;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\Doctor;
+use App\Models\Employee;
 use App\Models\Patient;
 use App\Models\Service;
 use App\Models\Setting;
+use App\Models\StaffEarning;
 use App\Models\User;
-use App\Support\Money;
 use App\Support\PhoneNormalizer;
-use App\Support\SlotFormatter;
 use Carbon\Carbon;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,6 +31,9 @@ class BookingService
         protected SlotService $slotService,
         protected PaymentService $paymentService,
         protected DentalLabService $dentalLabService,
+        protected CommissionCalculator $calculator,
+        protected AppointmentLifecycleService $lifecycle,
+        protected AppointmentNotifier $notifier,
     ) {}
 
     /**
@@ -53,24 +52,7 @@ class BookingService
         ?PaymentMethod $preferredPaymentMethod = null,
         ?string $paymentReferenceNote = null,
     ): Appointment {
-        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
-        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
-            throw ValidationException::withMessages([
-                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
-            ]);
-        }
-
-        $cleanName = Str::limit(trim($patientName), 120, '');
-        if ($cleanName === '') {
-            throw ValidationException::withMessages([
-                'patient_name' => 'اكتب اسم المريض.',
-            ]);
-        }
-
-        $patient = Patient::query()->firstOrCreate(
-            ['phone' => $normalizedPhone],
-            ['name' => $cleanName],
-        );
+        [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
 
         try {
             $appointment = DB::transaction(function () use (
@@ -107,7 +89,7 @@ class BookingService
                             'slot_time' => 'اختر ميعاد الكشف.',
                         ]);
                     }
-                    $effectiveSlot = $this->resolveWalkinSlot($lockedDoctor, $date);
+                    $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date);
                 }
 
                 $subtotal = $lockedDoctor->fee_piasters;
@@ -119,13 +101,10 @@ class BookingService
                     $lockedDoctor->specialty->slug === 'emergency'
                     || str_contains($lockedDoctor->specialty->name, 'طوارئ')
                 )) {
-                    $commissionPercent = 50;
+                    $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
                 }
                 $commissionPercent ??= 0;
-                $doctorShare = $commissionPercent > 0
-                    ? intdiv(($subtotal * $commissionPercent) + 50, 100)
-                    : 0;
-                $centerShare = $subtotal - $doctorShare;
+                $split = $this->calculator->split($subtotal, $commissionPercent);
 
                 $appointment = Appointment::query()->create([
                     'booking_code' => $this->generateUniqueBookingCode(),
@@ -138,17 +117,17 @@ class BookingService
                     'doctor_id' => $lockedDoctor->id,
                     'appointment_date' => $date,
                     'slot_time' => $effectiveSlot,
-                    'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Clinic),
+                    'queue_number' => $this->lifecycle->nextQueueNumber($date, $lockedDoctor, AppointmentType::Clinic),
                     'subtotal_piasters' => $subtotal,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $subtotal,
                     'consultation_fee_piasters' => $subtotal,
                     'consultation_commission_percent' => $commissionPercent > 0 ? $commissionPercent : null,
-                    'consultation_doctor_share_piasters' => $doctorShare,
-                    'consultation_center_share_piasters' => $centerShare,
+                    'consultation_doctor_share_piasters' => $split['doctor'],
+                    'consultation_center_share_piasters' => $split['center'],
                     'doctor_commission_percent' => $commissionPercent > 0 ? $commissionPercent : null,
-                    'doctor_share_piasters' => $doctorShare,
-                    'center_share_piasters' => $centerShare,
+                    'doctor_share_piasters' => $split['doctor'],
+                    'center_share_piasters' => $split['center'],
                     'paid_piasters' => 0,
                     'payment_status' => PaymentStatus::Unpaid,
                     'preferred_payment_method' => $preferredPaymentMethod?->value,
@@ -169,7 +148,7 @@ class BookingService
                 ]);
 
                 if ($isWalkin && $staff && $initialPayment) {
-                    $this->applyPaymentChoice($appointment, $initialPayment, $staff);
+                    $this->lifecycle->applyPaymentChoice($appointment, $initialPayment, $staff);
                 }
 
                 activity()
@@ -192,7 +171,7 @@ class BookingService
         }
 
         if ($source === AppointmentSource::Website) {
-            $this->notifyStaffOfNewWebsiteBooking($appointment);
+            $this->notifier->notifyStaffOfNewWebsiteBooking($appointment);
         }
 
         return $appointment;
@@ -217,20 +196,12 @@ class BookingService
         ?User $staff = null,
         ?PaymentMethod $preferredPaymentMethod = null,
         ?string $paymentReferenceNote = null,
+        bool $explicitZeroCost = false,
+        ?string $zeroCostReason = null,
+        ?Employee $nurse = null,
+        int $nurseFeePiasters = 0,
     ): Appointment {
-        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
-        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
-            throw ValidationException::withMessages([
-                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
-            ]);
-        }
-
-        $cleanName = Str::limit(trim($patientName), 120, '');
-        if ($cleanName === '') {
-            throw ValidationException::withMessages([
-                'patient_name' => 'اكتب اسم المريض.',
-            ]);
-        }
+        [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
 
         if ($prostheticPricePiasters <= 0) {
             throw ValidationException::withMessages([
@@ -238,9 +209,15 @@ class BookingService
             ]);
         }
 
-        if ($prostheticCostPiasters > $prostheticPricePiasters) {
+        if ($prostheticCostPiasters < 0 || $nurseFeePiasters < 0) {
             throw ValidationException::withMessages([
-                'prosthetic_cost' => 'تكلفة الشركة لا يمكن أن تكون أكبر من ثمن التركيبة للمريض.',
+                'prosthetic_cost' => 'المبالغ يجب أن تكون صفر أو أكبر.',
+            ]);
+        }
+
+        if ($prostheticCostPiasters + $nurseFeePiasters > $prostheticPricePiasters) {
+            throw ValidationException::withMessages([
+                'prosthetic_cost' => 'مجموع تكلفة الشركة وأجر الممرضة لا يمكن أن يكون أكبر من ثمن التركيبة للمريض.',
             ]);
         }
 
@@ -250,10 +227,17 @@ class BookingService
             ]);
         }
 
-        $patient = Patient::query()->firstOrCreate(
-            ['phone' => $normalizedPhone],
-            ['name' => $cleanName],
-        );
+        if ($prostheticCostPiasters === 0 && (! $explicitZeroCost || blank($zeroCostReason))) {
+            throw ValidationException::withMessages([
+                'prosthetic_cost' => 'لا يمكن تسجيل تركيبة بتكلفة صفر دون تأكيد صريح وكتابة السبب أو تحديد شركة التركيبات والتكلفة.',
+            ]);
+        }
+
+        if ($nurseFeePiasters > 0 && ! $nurse) {
+            throw ValidationException::withMessages([
+                'nurse_id' => 'اختر الممرضة عند تحديد أجر التمريض.',
+            ]);
+        }
 
         try {
             return DB::transaction(function () use (
@@ -273,6 +257,10 @@ class BookingService
                 $staff,
                 $preferredPaymentMethod,
                 $paymentReferenceNote,
+                $explicitZeroCost,
+                $zeroCostReason,
+                $nurse,
+                $nurseFeePiasters,
             ): Appointment {
                 /** @var Doctor $lockedDoctor */
                 $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
@@ -294,7 +282,7 @@ class BookingService
                             'slot_time' => 'اختر ميعاد الحجز.',
                         ]);
                     }
-                    $effectiveSlot = $this->resolveWalkinSlot($lockedDoctor, $date);
+                    $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date);
                 }
 
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
@@ -311,7 +299,7 @@ class BookingService
                     'doctor_id' => $lockedDoctor->id,
                     'appointment_date' => $date,
                     'slot_time' => $effectiveSlot,
-                    'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Prosthetic),
+                    'queue_number' => $this->lifecycle->nextQueueNumber($date, $lockedDoctor, AppointmentType::Prosthetic),
                     'subtotal_piasters' => $prostheticPricePiasters,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $prostheticPricePiasters,
@@ -348,11 +336,15 @@ class BookingService
                         $staff,
                         0,
                         0,
+                        $explicitZeroCost,
+                        $zeroCostReason,
+                        $nurse,
+                        $nurseFeePiasters,
                     );
                 }
 
                 if ($isWalkin && $staff && $initialPayment) {
-                    $this->applyPaymentChoice($appointment->fresh(), $initialPayment, $staff);
+                    $this->lifecycle->applyPaymentChoice($appointment->fresh(), $initialPayment, $staff);
                 }
 
                 return $appointment->fresh(['doctor', 'dentalLab', 'items', 'payments']);
@@ -365,9 +357,6 @@ class BookingService
     }
 
     /**
-     * Create an emergency appointment where supplies cost is deducted first
-     * and the remaining net profit is split 50/50 between doctor and center.
-     *
      * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
      */
     public function createEmergency(
@@ -385,20 +374,10 @@ class BookingService
         ?User $staff = null,
         ?PaymentMethod $preferredPaymentMethod = null,
         ?string $paymentReferenceNote = null,
+        ?Employee $nurse = null,
+        int $nurseFeePiasters = 0,
     ): Appointment {
-        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
-        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
-            throw ValidationException::withMessages([
-                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
-            ]);
-        }
-
-        $cleanName = Str::limit(trim($patientName), 120, '');
-        if ($cleanName === '') {
-            throw ValidationException::withMessages([
-                'patient_name' => 'اكتب اسم المريض.',
-            ]);
-        }
+        [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
 
         if ($totalPricePiasters <= 0) {
             throw ValidationException::withMessages([
@@ -406,16 +385,17 @@ class BookingService
             ]);
         }
 
-        if ($suppliesCostPiasters < 0 || $suppliesCostPiasters > $totalPricePiasters) {
+        if ($suppliesCostPiasters < 0 || $nurseFeePiasters < 0 || ($suppliesCostPiasters + $nurseFeePiasters) > $totalPricePiasters) {
             throw ValidationException::withMessages([
-                'supplies_cost' => 'مبلغ المستلزمات لا يمكن أن يكون أكبر من إجمالي السعر.',
+                'supplies_cost' => 'مجموع المستلزمات وأجر الممرضة لا يمكن أن يكون أكبر من إجمالي السعر.',
             ]);
         }
 
-        $patient = Patient::query()->firstOrCreate(
-            ['phone' => $normalizedPhone],
-            ['name' => $cleanName],
-        );
+        if ($nurseFeePiasters > 0 && ! $nurse) {
+            throw ValidationException::withMessages([
+                'nurse_id' => 'اختر الممرضة عند تحديد أجر التمريض.',
+            ]);
+        }
 
         return DB::transaction(function () use (
             $doctor,
@@ -433,17 +413,20 @@ class BookingService
             $staff,
             $preferredPaymentMethod,
             $paymentReferenceNote,
+            $nurse,
+            $nurseFeePiasters,
         ): Appointment {
             $lockedDoctor = $doctor
                 ? Doctor::query()->with('specialty')->whereKey($doctor->id)->lockForUpdate()->firstOrFail()
                 : null;
 
-            $effectiveSlot = $this->resolveWalkinSlot($lockedDoctor, $date, $slotTime);
-
-            $netProfit = max(0, $totalPricePiasters - $suppliesCostPiasters);
-            $doctorPercent = $lockedDoctor ? 50 : null;
-            $doctorShare = $lockedDoctor ? intdiv(($netProfit * 50) + 50, 100) : 0;
-            $centerShare = $netProfit - $doctorShare;
+            $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date, $slotTime);
+            $split = $this->calculator->calculateEmergency(
+                $totalPricePiasters,
+                $suppliesCostPiasters,
+                $nurseFeePiasters,
+                $lockedDoctor !== null,
+            );
 
             $isWalkin = $source === AppointmentSource::Walkin;
             $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
@@ -458,9 +441,10 @@ class BookingService
                 'patient_name' => $cleanName,
                 'patient_phone' => $normalizedPhone,
                 'doctor_id' => $lockedDoctor?->id,
+                'nurse_id' => $nurseFeePiasters > 0 ? $nurse?->id : null,
                 'appointment_date' => $date,
                 'slot_time' => $effectiveSlot,
-                'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Emergency),
+                'queue_number' => $this->lifecycle->nextQueueNumber($date, $lockedDoctor, AppointmentType::Emergency),
                 'subtotal_piasters' => $totalPricePiasters,
                 'home_visit_fee_piasters' => 0,
                 'total_piasters' => $totalPricePiasters,
@@ -469,9 +453,10 @@ class BookingService
                 'consultation_doctor_share_piasters' => 0,
                 'consultation_center_share_piasters' => 0,
                 'supplies_cost_piasters' => $suppliesCostPiasters,
-                'doctor_commission_percent' => $doctorPercent,
-                'doctor_share_piasters' => $doctorShare,
-                'center_share_piasters' => $centerShare,
+                'nurse_fee_piasters' => $nurseFeePiasters,
+                'doctor_commission_percent' => $split['percent'],
+                'doctor_share_piasters' => $split['doctor'],
+                'center_share_piasters' => $split['center'],
                 'paid_piasters' => 0,
                 'payment_status' => PaymentStatus::Unpaid,
                 'preferred_payment_method' => $preferredPaymentMethod?->value,
@@ -491,8 +476,23 @@ class BookingService
                 'line_total_piasters' => $totalPricePiasters,
             ]);
 
+            if ($nurse && $nurseFeePiasters > 0) {
+                StaffEarning::query()->create([
+                    'appointment_id' => $appointment->id,
+                    'employee_id' => $nurse->id,
+                    'amount_piasters' => $nurseFeePiasters,
+                    'description' => $desc,
+                    'recorded_by' => $staff?->id,
+                    'earned_at' => now(),
+                ]);
+            }
+
+            if ($suppliesCostPiasters > 0) {
+                $this->dentalLabService->syncSuppliesExpense($appointment, $suppliesCostPiasters, $staff);
+            }
+
             if ($isWalkin && $staff && $initialPayment) {
-                $this->applyPaymentChoice($appointment, $initialPayment, $staff);
+                $this->lifecycle->applyPaymentChoice($appointment, $initialPayment, $staff);
             }
 
             activity()
@@ -504,8 +504,8 @@ class BookingService
                     'source' => $source->value,
                     'total_piasters' => $totalPricePiasters,
                     'supplies_cost_piasters' => $suppliesCostPiasters,
-                    'doctor_share_piasters' => $doctorShare,
-                    'center_share_piasters' => $centerShare,
+                    'doctor_share_piasters' => $split['doctor'],
+                    'center_share_piasters' => $split['center'],
                 ])
                 ->log('created_emergency_appointment');
 
@@ -538,19 +538,7 @@ class BookingService
             ]);
         }
 
-        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
-        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
-            throw ValidationException::withMessages([
-                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
-            ]);
-        }
-
-        $cleanName = Str::limit(trim($patientName), 120, '');
-        if ($cleanName === '') {
-            throw ValidationException::withMessages([
-                'patient_name' => 'اكتب اسم المريض.',
-            ]);
-        }
+        [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
 
         $cleanAddress = $address !== null ? trim($address) : null;
         if ($type === AppointmentType::Home && blank($cleanAddress)) {
@@ -581,11 +569,6 @@ class BookingService
                 'appointment_date' => 'التاريخ المختار غير متاح.',
             ]);
         }
-
-        $patient = Patient::query()->firstOrCreate(
-            ['phone' => $normalizedPhone],
-            ['name' => $cleanName],
-        );
 
         $appointment = DB::transaction(function () use (
             $type,
@@ -630,7 +613,7 @@ class BookingService
                 'address' => $type === AppointmentType::Home ? $cleanAddress : null,
                 'appointment_date' => $date,
                 'slot_time' => $effectiveSlot,
-                'queue_number' => $this->nextQueueNumber($date, null, $type),
+                'queue_number' => $this->lifecycle->nextQueueNumber($date, null, $type),
                 'subtotal_piasters' => $subtotal,
                 'home_visit_fee_piasters' => $homeFee,
                 'total_piasters' => $total,
@@ -667,7 +650,7 @@ class BookingService
             }
 
             if ($isWalkin && $staff && $initialPayment) {
-                $this->applyPaymentChoice($appointment, $initialPayment, $staff);
+                $this->lifecycle->applyPaymentChoice($appointment, $initialPayment, $staff);
             }
 
             activity()
@@ -685,16 +668,12 @@ class BookingService
         });
 
         if ($source === AppointmentSource::Website) {
-            $this->notifyStaffOfNewWebsiteBooking($appointment);
+            $this->notifier->notifyStaffOfNewWebsiteBooking($appointment);
         }
 
         return $appointment;
     }
 
-    /**
-     * Confirm a pending appointment with optional partial/full payment.
-     * Returns null if the appointment is no longer pending (idempotent guard).
-     */
     public function confirmAppointment(
         Appointment $appointment,
         string $paymentChoice,
@@ -704,11 +683,7 @@ class BookingService
         ?string $note,
         User $by,
     ): ?Appointment {
-        if (! $by->can('appointments.confirm')) {
-            throw new AuthorizationException('ليس لديك صلاحية تأكيد الحجوزات.');
-        }
-
-        return DB::transaction(function () use (
+        return $this->lifecycle->confirmAppointment(
             $appointment,
             $paymentChoice,
             $amountPiasters,
@@ -716,59 +691,7 @@ class BookingService
             $reference,
             $note,
             $by,
-        ): ?Appointment {
-            /** @var Appointment $locked */
-            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
-
-            if ($locked->status !== AppointmentStatus::Pending) {
-                return null;
-            }
-
-            if ($locked->doctor_id !== null) {
-                $conflictExists = Appointment::query()
-                    ->where('id', '!=', $locked->id)
-                    ->where('doctor_id', $locked->doctor_id)
-                    ->whereDate('appointment_date', $locked->appointment_date->toDateString())
-                    ->where('slot_time', $locked->slot_time)
-                    ->where('status', '!=', AppointmentStatus::Cancelled->value)
-                    ->exists();
-
-                if ($conflictExists) {
-                    throw ValidationException::withMessages([
-                        'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
-                    ]);
-                }
-            }
-
-            $this->applyPaymentChoice($locked, [
-                'choice' => $paymentChoice,
-                'amount_piasters' => $amountPiasters,
-                'method' => $method,
-                'reference' => $reference,
-                'note' => $note,
-            ], $by);
-
-            $locked->refresh();
-
-            $locked->forceFill([
-                'status' => AppointmentStatus::Confirmed,
-                'confirmed_at' => now(),
-                'confirmed_by' => $by->id,
-                'pending_expires_at' => null,
-            ])->save();
-
-            activity()
-                ->performedOn($locked)
-                ->causedBy($by)
-                ->withProperties([
-                    'payment_choice' => $paymentChoice,
-                    'paid_piasters' => $locked->paid_piasters,
-                    'total_piasters' => $locked->total_piasters,
-                ])
-                ->log('confirmed_appointment');
-
-            return $locked->fresh(['doctor', 'items', 'payments']);
-        });
+        );
     }
 
     public function markVisited(
@@ -780,11 +703,7 @@ class BookingService
         ?string $unpaidReason,
         User $by,
     ): Appointment {
-        if (! $by->can('appointments.visit')) {
-            throw new AuthorizationException('ليس لديك صلاحية تسجيل الحضور.');
-        }
-
-        return DB::transaction(function () use (
+        return $this->lifecycle->markVisited(
             $appointment,
             $payRemaining,
             $method,
@@ -792,65 +711,7 @@ class BookingService
             $note,
             $unpaidReason,
             $by,
-        ): Appointment {
-            /** @var Appointment $locked */
-            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
-
-            if ($locked->status !== AppointmentStatus::Confirmed) {
-                throw ValidationException::withMessages([
-                    'status' => 'الحجز اتغيّر بالفعل.',
-                ]);
-            }
-
-            $remaining = max(0, $locked->total_piasters - $locked->paid_piasters);
-
-            if ($remaining > 0) {
-                if ($payRemaining) {
-                    if (! $method) {
-                        throw ValidationException::withMessages([
-                            'method' => 'اختر طريقة الدفع.',
-                        ]);
-                    }
-                    $this->paymentService->record(
-                        $locked,
-                        PaymentKind::Payment,
-                        $remaining,
-                        $method,
-                        $reference,
-                        $note,
-                        $by,
-                    );
-                    $locked->refresh();
-                } else {
-                    if (! $by->can('appointments.allow_unpaid_visit')) {
-                        throw new AuthorizationException('ليس لديك صلاحية السماح بالدخول بدون سداد كامل.');
-                    }
-                    if (blank($unpaidReason)) {
-                        throw ValidationException::withMessages([
-                            'unpaid_visit_reason' => 'اكتب سبب السماح بالدخول بدون سداد كامل.',
-                        ]);
-                    }
-                    $locked->unpaid_visit_reason = trim($unpaidReason);
-                }
-            }
-
-            $locked->forceFill([
-                'status' => AppointmentStatus::Visited,
-                'visited_at' => now(),
-            ])->save();
-
-            activity()
-                ->performedOn($locked)
-                ->causedBy($by)
-                ->withProperties([
-                    'paid_piasters' => $locked->paid_piasters,
-                    'remaining_piasters' => max(0, $locked->total_piasters - $locked->paid_piasters),
-                    'unpaid_visit_reason' => $locked->unpaid_visit_reason,
-                ])
-                ->log('visited_appointment');
-
-            return $locked->fresh(['doctor', 'items', 'payments']);
-        });
+        );
     }
 
     public function cancelAppointment(
@@ -861,220 +722,74 @@ class BookingService
         ?string $refundReference,
         User $by,
     ): Appointment {
-        if (blank($reason)) {
-            throw ValidationException::withMessages([
-                'cancel_reason' => 'اكتب سبب الإلغاء.',
-            ]);
-        }
-
-        return DB::transaction(function () use (
+        return $this->lifecycle->cancelAppointment(
             $appointment,
             $reason,
             $refundAmountPiasters,
             $refundMethod,
             $refundReference,
             $by,
-        ): Appointment {
-            /** @var Appointment $locked */
-            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
-
-            if (! in_array($locked->status, [AppointmentStatus::Pending, AppointmentStatus::Confirmed], true)) {
-                throw ValidationException::withMessages([
-                    'status' => 'لا يمكن إلغاء هذا الحجز في حالته الحالية.',
-                ]);
-            }
-
-            if ($locked->paid_piasters > 0) {
-                if (! $by->can('appointments.cancel_paid') || ! $by->can('payments.refund')) {
-                    throw new AuthorizationException('ليس لديك صلاحية إلغاء حجز مدفوع أو تسجيل استرداد.');
-                }
-
-                $refund = $refundAmountPiasters ?? 0;
-                if ($refund < 0 || $refund > $locked->paid_piasters) {
-                    throw ValidationException::withMessages([
-                        'refund_amount' => 'مبلغ الاسترداد غير صحيح.',
-                    ]);
-                }
-
-                if ($refund > 0) {
-                    if (! $refundMethod) {
-                        throw ValidationException::withMessages([
-                            'refund_method' => 'اختر طريقة الاسترداد.',
-                        ]);
-                    }
-
-                    $this->paymentService->record(
-                        $locked,
-                        PaymentKind::Refund,
-                        $refund,
-                        $refundMethod,
-                        $refundReference,
-                        "استرداد عند إلغاء الحجز: {$reason}",
-                        $by,
-                    );
-                }
-            } elseif (! $by->can('appointments.cancel_unpaid')) {
-                throw new AuthorizationException('ليس لديك صلاحية إلغاء الحجز.');
-            }
-
-            $this->dentalLabService->reverseAppointmentProstheticIfAny($locked, $by);
-
-            $locked->forceFill([
-                'status' => AppointmentStatus::Cancelled,
-                'cancelled_at' => now(),
-                'cancelled_by' => $by->id,
-                'cancel_reason' => trim($reason),
-            ])->save();
-
-            activity()
-                ->performedOn($locked)
-                ->causedBy($by)
-                ->withProperties([
-                    'cancel_reason' => trim($reason),
-                    'refund_amount_piasters' => $refundAmountPiasters ?? 0,
-                ])
-                ->log('cancelled_appointment');
-
-            return $locked->fresh(['doctor', 'items', 'payments']);
-        });
+        );
     }
 
-    public function whatsappText(Appointment $appointment): string
-    {
-        $appointment->loadMissing(['doctor', 'items']);
-
-        $doctorOrService = $appointment->doctor
-            ? "الطبيب: {$appointment->doctor->name}"
-            : 'الخدمة: ' . ($appointment->items->pluck('item_name_snapshot')->implode('، ') ?: $appointment->type->getLabel());
-
-        $dateAr = $appointment->appointment_date->locale('ar')->translatedFormat('l j F Y');
-        $time12h = SlotFormatter::toArabic12h($appointment->slot_time);
-
-        $remaining = max(0, $appointment->total_piasters - $appointment->paid_piasters);
-        $moneyLine = $remaining === 0
-            ? 'تم سداد المبلغ بالكامل'
-            : sprintf(
-                'الإجمالي: %s · المدفوع: %s · المتبقي: %s',
-                Money::format($appointment->total_piasters),
-                Money::format($appointment->paid_piasters),
-                Money::format($remaining),
-            );
-
-        $address = Setting::getValue('address') ?: 'مركز البركة الطبي — فيصل';
-
-        return implode("\n", [
-            "أهلاً {$appointment->patient_name}،",
-            'تم تأكيد حجزك في مركز البركة الطبي ✅',
-            "كود الحجز: {$appointment->booking_code}",
-            $doctorOrService,
-            "الموعد: {$dateAr} الساعة {$time12h}",
-            $moneyLine,
-            "العنوان: {$address}",
-        ]);
-    }
-
-    public function whatsappUrl(Appointment $appointment): string
-    {
-        $waPhone = PhoneNormalizer::toWhatsApp($appointment->patient_phone);
-        $text = urlencode($this->whatsappText($appointment));
-
-        return "https://wa.me/{$waPhone}?text={$text}";
-    }
-
-    /**
-     * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}  $paymentData
-     */
-    protected function applyPaymentChoice(Appointment $appointment, array $paymentData, User $by): void
-    {
-        $choice = $paymentData['choice'] ?? 'unpaid';
-
-        if ($choice === 'unpaid') {
-            return;
-        }
-
-        $remaining = max(0, $appointment->total_piasters - $appointment->paid_piasters);
-
-        if ($choice === 'full') {
-            $amount = $remaining;
-        } elseif ($choice === 'partial') {
-            $amount = (int) ($paymentData['amount_piasters'] ?? 0);
-            if ($amount <= 0 || $amount >= $remaining) {
-                throw ValidationException::withMessages([
-                    'amount' => $amount <= 0 ? 'يجب أن يكون مبلغ الدفعة الجزئية أكبر من صفر.' : 'للسداد الكامل اختر "دفع المبلغ بالكامل".',
-                ]);
-            }
-        } else {
-            throw ValidationException::withMessages([
-                'payment_choice' => 'اختيار الدفع غير صحيح.',
-            ]);
-        }
-
-        if ($amount <= 0) {
-            return;
-        }
-
-        $method = $paymentData['method'] ?? null;
-        if (! $method instanceof PaymentMethod) {
-            throw ValidationException::withMessages([
-                'method' => 'اختر طريقة الدفع.',
-            ]);
-        }
-
-        $this->paymentService->record(
+    public function rescheduleAppointment(
+        Appointment $appointment,
+        string $newDate,
+        ?string $newSlotTime,
+        ?Doctor $newDoctor,
+        string $reason,
+        User $by,
+    ): Appointment {
+        return $this->lifecycle->rescheduleAppointment(
             $appointment,
-            PaymentKind::Payment,
-            $amount,
-            $method,
-            $paymentData['reference'] ?? null,
-            $paymentData['note'] ?? null,
+            $newDate,
+            $newSlotTime,
+            $newDoctor,
+            $reason,
             $by,
         );
     }
 
-    protected function nextQueueNumber(string $date, ?Doctor $doctor, AppointmentType $type): int
+    public function whatsappText(Appointment $appointment): string
     {
-        $specialtyId = $doctor?->specialty_id;
-
-        $max = Appointment::query()
-            ->whereDate('appointment_date', $date)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value)
-            ->when(
-                $specialtyId !== null,
-                fn ($q) => $q->whereHas('doctor', fn ($dq) => $dq->where('specialty_id', $specialtyId)),
-                fn ($q) => $q->whereNull('doctor_id')->where('type', $type->value),
-            )
-            ->lockForUpdate()
-            ->max('queue_number');
-
-        return ((int) $max) + 1;
+        return $this->notifier->whatsappText($appointment);
     }
 
-    protected function resolveWalkinSlot(?Doctor $lockedDoctor, string $date, ?string $preferredSlot = null): string
+    public function whatsappUrl(Appointment $appointment): string
     {
-        $baseTime = filled($preferredSlot)
-            ? substr(trim($preferredSlot), 0, 5)
-            : Carbon::now(SlotService::TIMEZONE)->format('H:i');
+        return $this->notifier->whatsappUrl($appointment);
+    }
 
-        if (! $lockedDoctor) {
-            return $baseTime;
+    public function reminderWhatsappUrl(Appointment $appointment): string
+    {
+        return $this->notifier->reminderWhatsappUrl($appointment);
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: Patient}
+     */
+    protected function resolvePatient(string $patientName, string $patientPhone): array
+    {
+        $normalizedPhone = PhoneNormalizer::normalize($patientPhone);
+        if (! PhoneNormalizer::isValidEgyptianMobile($normalizedPhone)) {
+            throw ValidationException::withMessages([
+                'patient_phone' => 'رقم الموبايل غير صحيح (يجب أن يبدأ بـ 010 أو 011 أو 012 أو 015 ومكون من 11 رقم).',
+            ]);
         }
 
-        $taken = Appointment::query()
-            ->where('doctor_id', $lockedDoctor->id)
-            ->whereDate('appointment_date', $date)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value)
-            ->pluck('slot_time')
-            ->flip();
-
-        $base = Carbon::createFromFormat('H:i', $baseTime);
-        for ($offset = 0; $offset < 1440; $offset++) {
-            $candidate = $base->copy()->addMinutes($offset)->format('H:i');
-            if (! $taken->has($candidate)) {
-                return $candidate;
-            }
+        $cleanName = Str::limit(trim($patientName), 120, '');
+        if ($cleanName === '') {
+            throw ValidationException::withMessages([
+                'patient_name' => 'اكتب اسم المريض.',
+            ]);
         }
 
-        return $baseTime;
+        $patient = Patient::query()->firstOrCreate(
+            ['phone' => $normalizedPhone],
+            ['name' => $cleanName],
+        );
+
+        return [$normalizedPhone, $cleanName, $patient];
     }
 
     protected function generateUniqueBookingCode(): string
@@ -1087,30 +802,5 @@ class BookingService
         }
 
         return 'BRK-' . strtoupper(Str::random(6));
-    }
-
-    protected function notifyStaffOfNewWebsiteBooking(Appointment $appointment): void
-    {
-        try {
-            $recipients = User::permission('appointments.view')
-                ->get()
-                ->filter(fn (User $staff): bool => $staff->canAccessAppointment($appointment));
-            if ($recipients->isEmpty()) {
-                return;
-            }
-
-            Notification::make()
-                ->title("حجز جديد من الموقع ({$appointment->booking_code})")
-                ->body("{$appointment->patient_name} — {$appointment->patient_phone}")
-                ->info()
-                ->actions([
-                    Action::make('view')
-                        ->label('عرض الحجز')
-                        ->url("/admin/appointments/{$appointment->id}"),
-                ])
-                ->sendToDatabase($recipients);
-        } catch (\Throwable) {
-            // Do not fail a patient booking if notification dispatch encounters an issue.
-        }
     }
 }

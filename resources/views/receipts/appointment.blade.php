@@ -166,21 +166,23 @@
 
         <hr class="dashed">
 
-        <div class="section-heading">الخدمات</div>
+        @php
+            $itemsSum = (int) $appointment->items->sum('line_total_piasters');
+            $showItemsBreakdown = $appointment->items->isNotEmpty() && $itemsSum === (int) $appointment->total_piasters;
+        @endphp
 
-        @forelse($appointment->items as $item)
-            <div class="item-row">
-                <span class="item-name">{{ $item->item_name_snapshot }}</span>
-                <span class="item-price" dir="ltr">{{ number_format($item->line_total_piasters / 100, 2, '.', '') }} ج</span>
-            </div>
-        @empty
-            <div class="item-row">
-                <span class="item-name">{{ $appointment->type->getLabel() }}</span>
-                <span class="item-price" dir="ltr">{{ number_format($appointment->total_piasters / 100, 2, '.', '') }} ج</span>
-            </div>
-        @endforelse
+        @if($showItemsBreakdown)
+            <div class="section-heading">الخدمات</div>
 
-        <hr class="dashed">
+            @foreach($appointment->items as $item)
+                <div class="item-row">
+                    <span class="item-name">{{ $item->item_name_snapshot }}</span>
+                    <span class="item-price" dir="ltr">{{ number_format($item->line_total_piasters / 100, 2, '.', '') }} ج</span>
+                </div>
+            @endforeach
+
+            <hr class="dashed">
+        @endif
 
         <div class="total-line">
             إجمالي السعر : <span dir="ltr">{{ number_format($appointment->total_piasters / 100, 2, '.', '') }} ج</span>
