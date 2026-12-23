@@ -317,7 +317,6 @@ test('standalone prosthetic appointment can be booked without consultation fee v
             'type' => AppointmentType::Prosthetic->value,
             'doctor_id' => $doctor->id,
             'appointment_date' => $date,
-            'slot_time' => '17:00',
             'prosthetic_price_egp' => '3000',
             'dental_lab_id' => $lab->id,
             'prosthetic_cost_egp' => '2000',
@@ -365,7 +364,6 @@ test('walkin lab appointment via CreateAppointment supports internal and externa
             'external_cost_egp' => '600',
             'lab_description' => 'تحليل هرمونات',
             'appointment_date' => $date,
-            'slot_time' => '12:00',
             'patient_name' => 'نورا',
             'patient_phone' => '01022223333',
             'payment_choice' => 'full',
@@ -417,7 +415,6 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
             'supplies_cost_egp' => '100',
             'emergency_description' => 'غيار وخياطة جرح',
             'appointment_date' => $date,
-            'slot_time' => '18:00',
             'patient_name' => 'محمود سعيد',
             'patient_phone' => '01055556666',
             'payment_choice' => 'full',
@@ -429,6 +426,7 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
     $appt = \App\Models\Appointment::query()->latest('id')->firstOrFail();
 
     expect($appt->type)->toBe(AppointmentType::Emergency)
+        ->and($appt->slot_time)->not->toBeEmpty()
         ->and($appt->total_piasters)->toBe(50000)
         ->and($appt->supplies_cost_piasters)->toBe(10000)
         ->and($appt->doctor_commission_percent)->toBe(50)
@@ -457,4 +455,63 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
         ->assertSee('300.00')
         ->assertSee('50.00%')
         ->assertSee('150.00');
+});
+
+test('reception CreateAppointment books clinic appointments without slot_time and auto-assigns unique minute and queue number', function (): void {
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(11, 15));
+
+    $reception = User::factory()->create();
+    $reception->assignRole('reception');
+    $this->actingAs($reception);
+
+    $spec = Specialty::query()->create([
+        'name' => 'أطفال',
+        'slug' => 'peds-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    // Doctor intentionally has NO doctor_schedules
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. سلمى عادل',
+        'slug' => 'doc-nosched-' . uniqid(),
+        'fee_piasters' => 25000,
+        'is_available' => true,
+    ]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    Livewire::test(CreateAppointment::class)
+        ->assertFormFieldDoesNotExist('slot_time')
+        ->fillForm([
+            'type' => AppointmentType::Clinic->value,
+            'doctor_id' => $doctor->id,
+            'appointment_date' => $today,
+            'patient_name' => 'مريض أول',
+            'patient_phone' => '01011112222',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Clinic->value,
+            'doctor_id' => $doctor->id,
+            'appointment_date' => $today,
+            'patient_name' => 'مريض ثاني',
+            'patient_phone' => '01033334444',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $appts = \App\Models\Appointment::query()->orderBy('id')->get();
+    expect($appts)->toHaveCount(2)
+        ->and($appts[0]->slot_time)->toBe('11:15')
+        ->and($appts[0]->queue_number)->toBe(1)
+        ->and($appts[1]->slot_time)->toBe('11:16')
+        ->and($appts[1]->queue_number)->toBe(2);
 });

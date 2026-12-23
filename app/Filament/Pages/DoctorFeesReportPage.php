@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\WorkShift;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Specialty;
@@ -40,6 +41,8 @@ class DoctorFeesReportPage extends Page
 
     public string $doctorId = '';
 
+    public string $shift = '';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('reports.view') ?? false;
@@ -60,6 +63,12 @@ class DoctorFeesReportPage extends Page
         $this->search = '';
         $this->specialtyId = '';
         $this->doctorId = '';
+        $this->shift = '';
+    }
+
+    public function selectShift(string $shift): void
+    {
+        $this->shift = $shift;
     }
 
     public function getSpecialtiesProperty(): Collection
@@ -89,6 +98,53 @@ class DoctorFeesReportPage extends Page
      */
     public function getRowsProperty(): array
     {
+        return $this->queryRows(WorkShift::tryFromNullable($this->shift));
+    }
+
+    /**
+     * @return array{
+     *     is_single_day: bool,
+     *     items: array<string, array{key: string, label: string, time_range: string, due_piasters: int, net_piasters: int}>,
+     *     total: array{due_piasters: int, net_piasters: int}
+     * }
+     */
+    public function getShiftTotalsProperty(): array
+    {
+        [$from, $to] = $this->resolvedDateRange();
+        $items = [];
+        $totalDue = 0;
+        $totalNet = 0;
+
+        foreach (WorkShift::cases() as $s) {
+            $rows = $this->queryRows($s);
+            $due = (int) collect($rows)->sum('due_piasters');
+            $net = (int) collect($rows)->sum('net_piasters');
+            $items[$s->value] = [
+                'key' => $s->value,
+                'label' => $s->shortLabel(),
+                'time_range' => $s->timeRangeLabel(),
+                'due_piasters' => $due,
+                'net_piasters' => $net,
+            ];
+            $totalDue += $due;
+            $totalNet += $net;
+        }
+
+        return [
+            'is_single_day' => $from === $to,
+            'items' => $items,
+            'total' => [
+                'due_piasters' => $totalDue,
+                'net_piasters' => $totalNet,
+            ],
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function resolvedDateRange(): array
+    {
         $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
         $to = $this->toDate !== '' ? $this->toDate : Carbon::now('Africa/Cairo')->endOfMonth()->toDateString();
 
@@ -96,11 +152,31 @@ class DoctorFeesReportPage extends Page
             [$from, $to] = [$to, $from];
         }
 
+        return [$from, $to];
+    }
+
+    /**
+     * @return array<int, array{
+     *     doctor_id: int,
+     *     doctor_name: string,
+     *     specialty_name: string,
+     *     gross_piasters: int,
+     *     lab_deduction_piasters: int,
+     *     net_piasters: int,
+     *     effective_percent: string,
+     *     due_piasters: int,
+     * }>
+     */
+    private function queryRows(?WorkShift $shiftFilter): array
+    {
+        [$from, $to] = $this->resolvedDateRange();
+
         return Appointment::query()
             ->join('doctors', 'doctors.id', '=', 'appointments.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
             ->whereBetween('appointments.appointment_date', [$from, $to])
+            ->when($shiftFilter !== null, fn (Builder $q) => $q->whereBetween('appointments.slot_time', $shiftFilter->slotTimeBounds()))
             ->when($this->specialtyId !== '', fn (Builder $q) => $q->where('doctors.specialty_id', (int) $this->specialtyId))
             ->when($this->doctorId !== '', fn (Builder $q) => $q->where('doctors.id', (int) $this->doctorId))
             ->when(trim($this->search) !== '', function (Builder $q): void {

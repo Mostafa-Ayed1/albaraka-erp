@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\WorkShift;
 use App\Services\FinancialReportService;
 use BackedEnum;
 use Carbon\Carbon;
@@ -28,6 +29,8 @@ class FinancialReportPage extends Page
     public string $fromDate = '';
 
     public string $toDate = '';
+
+    public string $shift = 'all';
 
     public static function canAccess(): bool
     {
@@ -74,6 +77,11 @@ class FinancialReportPage extends Page
         $this->preset = 'custom';
     }
 
+    public function applyShift(string $shift): void
+    {
+        $this->shift = $shift;
+    }
+
     public function getReportProperty(): array
     {
         $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
@@ -83,6 +91,10 @@ class FinancialReportPage extends Page
             [$from, $to] = [$to, $from];
         }
 
-        return app(FinancialReportService::class)->summarize($from, $to);
+        return app(FinancialReportService::class)->summarize(
+            $from,
+            $to,
+            WorkShift::tryFromNullable($this->shift),
+        );
     }
 }

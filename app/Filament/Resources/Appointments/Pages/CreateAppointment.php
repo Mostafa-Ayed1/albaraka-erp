@@ -14,22 +14,20 @@ use App\Models\Setting;
 use App\Models\Specialty;
 use App\Services\BookingService;
 use App\Services\DentalLabService;
-use App\Services\SlotService;
 use App\Support\Money;
 use App\Support\PhoneNormalizer;
-use App\Support\SlotFormatter;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
@@ -37,26 +35,45 @@ class CreateAppointment extends CreateRecord
 {
     protected static string $resource = AppointmentResource::class;
 
-    protected static ?string $title = 'حجز حضور مباشر (Walk-in)';
+    protected static ?string $title = 'الاستقبال — حجز سريع';
+
+    protected Width|string|null $maxContentWidth = Width::Full;
 
     public function form(Schema $schema): Schema
     {
         return $schema
+            ->columns(1)
             ->components([
-                Section::make('نوع الحجز والموعد')
-                    ->columns(2)
+                Section::make('بيانات الحجز والمريض والدفع')
+                    ->columnSpanFull()
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
                     ->schema([
                         Radio::make('type')
                             ->label('نوع الحجز')
                             ->options(AppointmentType::class)
                             ->default(AppointmentType::Clinic->value)
+                            ->inline()
                             ->required()
                             ->live()
-                            ->afterStateUpdated(function (Set $set, mixed $state): void {
-                                $val = $state instanceof AppointmentType ? $state->value : $state;
-                                $set('slot_time', $val === AppointmentType::Emergency->value ? now('Africa/Cairo')->format('H:i') : null);
-                            })
                             ->columnSpanFull(),
+
+                        TextInput::make('patient_name')
+                            ->label('اسم المريض')
+                            ->required()
+                            ->maxLength(120),
+
+                        TextInput::make('patient_phone')
+                            ->label('رقم الموبايل')
+                            ->required()
+                            ->tel()
+                            ->extraAttributes(['dir' => 'ltr'])
+                            ->rules([
+                                fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                                    if (! PhoneNormalizer::isValidEgyptianMobile(PhoneNormalizer::normalize((string) $value))) {
+                                        $fail('رقم الموبايل غير صحيح.');
+                                    }
+                                },
+                            ]),
 
                         Select::make('specialty_id')
                             ->label('التخصص (اختياري للتصفية)')
@@ -69,13 +86,10 @@ class CreateAppointment extends CreateRecord
                             ->searchable()
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
                             ->live()
-                            ->afterStateUpdated(function (Set $set): void {
-                                $set('doctor_id', null);
-                                $set('slot_time', null);
-                            }),
+                            ->afterStateUpdated(fn (Set $set) => $set('doctor_id', null)),
 
                         Select::make('doctor_id')
-                            ->label(fn (Get $get): string => $this->typeValue($get) === AppointmentType::Emergency->value ? 'الطبيب (اختياري — لنسبة 50%)' : 'الطبيب')
+                            ->label(fn (Get $get): string => $this->typeValue($get) === AppointmentType::Emergency->value ? 'الطبيب (اختياري — 50%)' : 'الطبيب')
                             ->options(function (Get $get): array {
                                 $specialtyId = $get('specialty_id');
 
@@ -97,9 +111,6 @@ class CreateAppointment extends CreateRecord
                             ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true))
                             ->live()
                             ->afterStateUpdated(function (Set $set, ?string $state, Get $get): void {
-                                if ($this->typeValue($get) !== AppointmentType::Emergency->value) {
-                                    $set('slot_time', null);
-                                }
                                 if ($state && $this->typeValue($get) !== AppointmentType::Emergency->value) {
                                     $specId = Doctor::query()->whereKey($state)->value('specialty_id');
                                     if ($specId) {
@@ -107,6 +118,13 @@ class CreateAppointment extends CreateRecord
                                     }
                                 }
                             }),
+
+                        DatePicker::make('appointment_date')
+                            ->label('التاريخ')
+                            ->default(now('Africa/Cairo')->toDateString())
+                            ->minDate(now('Africa/Cairo')->toDateString())
+                            ->maxDate(now('Africa/Cairo')->addDays(max(1, Setting::getInt('booking_max_days_ahead', 30)))->toDateString())
+                            ->required(),
 
                         Select::make('emergency_price_egp')
                             ->label('إجمالي المبلغ من المريض (ج.م)')
@@ -142,11 +160,10 @@ class CreateAppointment extends CreateRecord
                             ->label('وصف خدمة الطوارئ')
                             ->placeholder('غيار جرح / خياطة / محاليل / كشف طوارئ...')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                            ->maxLength(255),
 
                         Placeholder::make('emergency_split_preview')
-                            ->label('توزيع عيادة الطوارئ (بعد خصم المستلزمات أولاً)')
+                            ->label('توزيع عيادة الطوارئ (بعد خصم المستلزمات)')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->content(function (Get $get): HtmlString {
                                 $total = Money::toPiasters($get('emergency_price_egp') ?? 0);
@@ -158,11 +175,11 @@ class CreateAppointment extends CreateRecord
 
                                 return new HtmlString(
                                     'الصافي: <strong>' . e(Money::format($net)) . '</strong> · '
-                                    . 'نصيب الطبيب (50%): <strong>' . e(Money::format($docShare)) . '</strong> · '
-                                    . 'نصيب المركز (50%): <strong>' . e(Money::format($centerShare)) . '</strong>'
+                                    . 'الطبيب (50%): <strong>' . e(Money::format($docShare)) . '</strong> · '
+                                    . 'المركز (50%): <strong>' . e(Money::format($centerShare)) . '</strong>'
                                 );
                             })
-                            ->columnSpanFull(),
+                            ->columnSpan(['default' => 1, 'xl' => 2]),
 
                         Select::make('prosthetic_price_egp')
                             ->label('ثمن التركيبة للمريض (ج.م)')
@@ -210,6 +227,7 @@ class CreateAppointment extends CreateRecord
                                     $s->id => "{$s->name} (" . Money::format($s->price_piasters) . ')',
                                 ])
                                 ->all())
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
                             ->live()
                             ->columnSpanFull(),
@@ -220,6 +238,7 @@ class CreateAppointment extends CreateRecord
                                 'internal' => 'أشعة / معمل داخلي (25% للدكتور / 75% للمركز)',
                                 'external' => 'أشعة / معمل خارجي (خصم التكلفة الخارجية أولاً ثم 25% / 75%)',
                             ])
+                            ->inline()
                             ->default('internal')
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
                             ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
@@ -227,7 +246,7 @@ class CreateAppointment extends CreateRecord
                             ->columnSpanFull(),
 
                         Select::make('lab_price_egp')
-                            ->label('ثمن الأشعة / التحليل للمريض (ج.م — إذا لم يُختر من القائمة أعلاه)')
+                            ->label('ثمن الأشعة / التحليل للمريض (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
                             ->searchable()
                             ->optionsLimit(1500)
@@ -238,7 +257,7 @@ class CreateAppointment extends CreateRecord
                             ->live(),
 
                         Select::make('lab_doctor_id')
-                            ->label('الطبيب المحوِّل / المشارك (اختياري — لنسبة 25%)')
+                            ->label('الطبيب المحوِّل / المشارك (25%)')
                             ->options(fn (): array => Doctor::query()->where('is_available', true)->orderBy('name')->pluck('name', 'id')->all())
                             ->searchable()
                             ->preload()
@@ -261,7 +280,7 @@ class CreateAppointment extends CreateRecord
                                 && Money::toPiasters($get('external_cost_egp')) > 0),
 
                         Select::make('external_cost_egp')
-                            ->label('تكلفة الأشعة / التحليل من الجهة الخارجية (ج.م)')
+                            ->label('تكلفة الجهة الخارجية (ج.م)')
                             ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
                             ->searchable()
                             ->optionsLimit(1500)
@@ -273,133 +292,37 @@ class CreateAppointment extends CreateRecord
                         TextInput::make('lab_description')
                             ->label('وصف الأشعة أو التحليل (اختياري)')
                             ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                            ->maxLength(255),
 
-                        DatePicker::make('appointment_date')
-                            ->label('التاريخ')
-                            ->default(now('Africa/Cairo')->toDateString())
-                            ->minDate(now('Africa/Cairo')->toDateString())
-                            ->maxDate(now('Africa/Cairo')->addDays(max(1, Setting::getInt('booking_max_days_ahead', 30)))->toDateString())
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(fn (Set $set) => $set('slot_time', null)),
-
-                        Select::make('slot_time')
-                            ->label('الموعد')
-                            ->options(function (Get $get): array {
-                                $type = $this->typeValue($get);
-
-                                if (in_array($type, [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
-                                    $doctorId = $get('doctor_id');
-                                    $date = $get('appointment_date');
-                                    if (! $doctorId || ! $date) {
-                                        return [];
-                                    }
-                                    $doctor = Doctor::query()->find($doctorId);
-                                    if (! $doctor) {
-                                        return [];
-                                    }
-
-                                    return app(SlotService::class)
-                                        ->availableSlots($doctor, $date)
-                                        ->mapWithKeys(fn (array $slot): array => [
-                                            $slot['value'] => $slot['label'] . ($slot['taken'] ? ' (محجوز)' : ''),
-                                        ])
-                                        ->all();
-                                }
-
-                                if ($type === AppointmentType::Emergency->value) {
-                                    $times = [];
-                                    $nowSlot = now('Africa/Cairo')->format('H:i');
-                                    $times[$nowSlot] = SlotFormatter::toArabic12h($nowSlot) . ' (الآن)';
-                                    for ($h = 0; $h < 24; $h++) {
-                                        foreach (['00', '30'] as $m) {
-                                            $val = sprintf('%02d:%s', $h, $m);
-                                            $times[$val] ??= SlotFormatter::toArabic12h($val);
-                                        }
-                                    }
-
-                                    return $times;
-                                }
-
-                                return [
-                                    '09:00' => '09:00 ص',
-                                    '12:00' => '12:00 م',
-                                    '15:00' => '03:00 م',
-                                    '18:00' => '06:00 م',
-                                    '20:00' => '08:00 م',
-                                ];
-                            })
-                            ->searchable()
-                            ->disableOptionWhen(function (string $value, Get $get): bool {
-                                if (! in_array($this->typeValue($get), [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value], true)) {
-                                    return false;
-                                }
-                                $doctorId = $get('doctor_id');
-                                $date = $get('appointment_date');
-                                if (! $doctorId || ! $date) {
-                                    return false;
-                                }
-                                $doctor = Doctor::query()->find($doctorId);
-                                if (! $doctor) {
-                                    return false;
-                                }
-                                $slot = app(SlotService::class)->availableSlots($doctor, $date)->firstWhere('value', $value);
-
-                                return (bool) ($slot['taken'] ?? false);
-                            })
-                            ->required(),
-                    ]),
-
-                Section::make('بيانات المريض')
-                    ->columns(2)
-                    ->schema([
-                        TextInput::make('patient_name')
-                            ->label('اسم المريض')
-                            ->required()
-                            ->maxLength(120),
-                        TextInput::make('patient_phone')
-                            ->label('رقم الموبايل')
-                            ->required()
-                            ->tel()
-                            ->extraAttributes(['dir' => 'ltr'])
-                            ->rules([
-                                fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
-                                    if (! PhoneNormalizer::isValidEgyptianMobile(PhoneNormalizer::normalize((string) $value))) {
-                                        $fail('رقم الموبايل غير صحيح.');
-                                    }
-                                },
-                            ]),
                         TextInput::make('address')
                             ->label('العنوان (للسحب المنزلي)')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Home->value)
                             ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Home->value)
-                            ->columnSpanFull(),
-                        Textarea::make('notes')
-                            ->label('ملاحظات')
-                            ->rows(2)
-                            ->columnSpanFull(),
-                    ]),
+                            ->columnSpan(['default' => 1, 'xl' => 2]),
 
-                Section::make('الدفع')
-                    ->columns(2)
-                    ->schema([
+                        TextInput::make('notes')
+                            ->label('ملاحظات (اختياري)')
+                            ->maxLength(255),
+
                         Placeholder::make('calculated_total')
-                            ->label('الإجمالي المحسوب')
-                            ->content(fn (Get $get): string => Money::format($this->calculateTotalPiasters($get)))
-                            ->columnSpanFull(),
+                            ->label('الإجمالي المطلوب')
+                            ->content(fn (Get $get): HtmlString => new HtmlString(
+                                '<span class="text-lg font-extrabold text-primary">' . e(Money::format($this->calculateTotalPiasters($get))) . '</span>'
+                            )),
+
                         Radio::make('payment_choice')
-                            ->label('اختيار الدفع')
+                            ->label('حالة الدفع')
                             ->options([
                                 'full' => 'دفع المبلغ بالكامل',
                                 'partial' => 'دفع جزء من المبلغ',
                                 'unpaid' => 'لم يدفع بعد',
                             ])
+                            ->inline()
                             ->default('full')
                             ->required()
                             ->live()
-                            ->columnSpanFull(),
+                            ->columnSpan(['default' => 1, 'md' => 2, 'xl' => 2]),
+
                         Select::make('amount_egp')
                             ->label('المبلغ المدفوع (ج.م)')
                             ->options(fn (Get $get): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $this->calculateTotalPiasters($get)))
@@ -407,6 +330,7 @@ class CreateAppointment extends CreateRecord
                             ->optionsLimit(1500)
                             ->visible(fn (Get $get): bool => $get('payment_choice') === 'partial')
                             ->required(fn (Get $get): bool => $get('payment_choice') === 'partial'),
+
                         Select::make('method')
                             ->label('طريقة الدفع')
                             ->options(PaymentMethod::class)
@@ -422,6 +346,7 @@ class CreateAppointment extends CreateRecord
                             })
                             ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true))
                             ->required(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)),
+
                         TextInput::make('reference')
                             ->label('رقم العملية / المرجع')
                             ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)
@@ -430,6 +355,7 @@ class CreateAppointment extends CreateRecord
                             ->required(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)
                                 && filled($get('method'))
                                 && (($get('method') instanceof PaymentMethod ? $get('method')->value : $get('method')) !== PaymentMethod::Cash->value)),
+
                         TextInput::make('payment_note')
                             ->label('ملاحظة الدفع')
                             ->visible(fn (Get $get): bool => in_array($get('payment_choice'), ['partial', 'full'], true)),
@@ -459,7 +385,7 @@ class CreateAppointment extends CreateRecord
             return $bookingService->createClinic(
                 $doctor,
                 $data['appointment_date'],
-                $data['slot_time'],
+                null,
                 $data['patient_name'],
                 $data['patient_phone'],
                 AppointmentSource::Walkin,
@@ -477,7 +403,7 @@ class CreateAppointment extends CreateRecord
             return $bookingService->createEmergency(
                 $doctor,
                 $data['appointment_date'],
-                $data['slot_time'],
+                null,
                 $data['patient_name'],
                 $data['patient_phone'],
                 Money::toPiasters($data['emergency_price_egp'] ?? 0),
@@ -499,7 +425,7 @@ class CreateAppointment extends CreateRecord
             return $bookingService->createProsthetic(
                 $doctor,
                 $data['appointment_date'],
-                $data['slot_time'],
+                null,
                 $data['patient_name'],
                 $data['patient_phone'],
                 Money::toPiasters($data['prosthetic_price_egp'] ?? 0),
@@ -520,7 +446,7 @@ class CreateAppointment extends CreateRecord
             $type,
             $data['service_ids'] ?? [],
             $data['appointment_date'],
-            $data['slot_time'],
+            null,
             $data['patient_name'],
             $data['patient_phone'],
             $data['address'] ?? null,

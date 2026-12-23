@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\WorkShift;
 use App\Models\AppointmentItem;
 use App\Models\Doctor;
 use App\Models\Specialty;
@@ -41,6 +42,8 @@ class ClinicRevenueReportPage extends Page
 
     public string $doctorId = '';
 
+    public string $shift = '';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('reports.view') ?? false;
@@ -61,6 +64,12 @@ class ClinicRevenueReportPage extends Page
         $this->search = '';
         $this->specialtyId = '';
         $this->doctorId = '';
+        $this->shift = '';
+    }
+
+    public function selectShift(string $shift): void
+    {
+        $this->shift = $shift;
     }
 
     public function getSpecialtiesProperty(): Collection
@@ -81,6 +90,69 @@ class ClinicRevenueReportPage extends Page
      */
     public function getItemsProperty(): Collection
     {
+        return $this->baseItemsQuery(WorkShift::tryFromNullable($this->shift))
+            ->orderByDesc('id')
+            ->limit(500)
+            ->get();
+    }
+
+    /**
+     * @return array{
+     *     is_single_day: bool,
+     *     items: array<string, array{key: string, label: string, time_range: string, count: int, total_piasters: int, collected_piasters: int}>,
+     *     total: array{count: int, total_piasters: int, collected_piasters: int}
+     * }
+     */
+    public function getShiftBreakdownProperty(): array
+    {
+        [$from, $to] = $this->resolvedDateRange();
+        $rows = $this->baseItemsQuery(null)->get();
+
+        $buckets = [];
+        foreach (WorkShift::cases() as $s) {
+            $buckets[$s->value] = [
+                'key' => $s->value,
+                'label' => $s->shortLabel(),
+                'time_range' => $s->timeRangeLabel(),
+                'count' => 0,
+                'total_piasters' => 0,
+                'collected_piasters' => 0,
+                '_appt_ids' => [],
+            ];
+        }
+
+        foreach ($rows as $item) {
+            $appt = $item->appointment;
+            $sKey = WorkShift::fromSlotTime($appt?->slot_time)->value;
+            $buckets[$sKey]['count']++;
+            $buckets[$sKey]['total_piasters'] += (int) $item->line_total_piasters;
+            if ($appt !== null && ! isset($buckets[$sKey]['_appt_ids'][$appt->id])) {
+                $buckets[$sKey]['_appt_ids'][$appt->id] = true;
+                $buckets[$sKey]['collected_piasters'] += (int) $appt->paid_piasters;
+            }
+        }
+
+        $total = ['count' => 0, 'total_piasters' => 0, 'collected_piasters' => 0];
+        foreach ($buckets as &$b) {
+            unset($b['_appt_ids']);
+            $total['count'] += $b['count'];
+            $total['total_piasters'] += $b['total_piasters'];
+            $total['collected_piasters'] += $b['collected_piasters'];
+        }
+        unset($b);
+
+        return [
+            'is_single_day' => $from === $to,
+            'items' => $buckets,
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function resolvedDateRange(): array
+    {
         $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
         $to = $this->toDate !== '' ? $this->toDate : Carbon::now('Africa/Cairo')->endOfMonth()->toDateString();
 
@@ -88,11 +160,22 @@ class ClinicRevenueReportPage extends Page
             [$from, $to] = [$to, $from];
         }
 
+        return [$from, $to];
+    }
+
+    private function baseItemsQuery(?WorkShift $shiftFilter): Builder
+    {
+        [$from, $to] = $this->resolvedDateRange();
+
         return AppointmentItem::query()
             ->with(['appointment.doctor.specialty'])
-            ->whereHas('appointment', function (Builder $q) use ($from, $to): void {
+            ->whereHas('appointment', function (Builder $q) use ($from, $to, $shiftFilter): void {
                 $q->where('status', '!=', AppointmentStatus::Cancelled->value)
                     ->whereBetween('appointment_date', [$from, $to]);
+
+                if ($shiftFilter !== null) {
+                    $q->whereBetween('slot_time', $shiftFilter->slotTimeBounds());
+                }
 
                 if ($this->doctorId !== '') {
                     $q->where('doctor_id', (int) $this->doctorId);
@@ -112,10 +195,7 @@ class ClinicRevenueReportPage extends Page
                                 ->orWhere('patient_phone', 'like', $term);
                         });
                 });
-            })
-            ->orderByDesc('id')
-            ->limit(500)
-            ->get();
+            });
     }
 
     public function getTotalsProperty(): array
@@ -141,6 +221,7 @@ class ClinicRevenueReportPage extends Page
 
             fputcsv($out, [
                 'التاريخ / الوقت',
+                'الشيفت',
                 'العيادة',
                 'الطبيب',
                 'التخصص',
@@ -160,6 +241,7 @@ class ClinicRevenueReportPage extends Page
 
                 fputcsv($out, [
                     trim($dateStr . ' ' . $timeStr),
+                    $appt?->slot_time ? WorkShift::fromSlotTime($appt->slot_time)->shortLabel() : '—',
                     $appt?->type?->getLabel() ?? '—',
                     $appt?->doctor?->name ?? '—',
                     $appt?->doctor?->specialty?->name ?? '—',

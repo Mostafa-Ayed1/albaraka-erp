@@ -2,10 +2,26 @@
     @php
         $rows = $this->rows;
         $totalDue = $this->totalDuePiasters;
+        $shiftTotals = $this->shiftTotals;
         $fmtDec = fn (int $p): string => number_format($p / 100, 2, '.', '');
     @endphp
 
     <style>
+        .brk-fees-shifts {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.85rem;
+        }
+        @media (max-width: 1024px) {
+            .brk-fees-shifts {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 640px) {
+            .brk-fees-shifts {
+                grid-template-columns: repeat(1, minmax(0, 1fr));
+            }
+        }
         .brk-fees-table {
             width: 100%;
             border-collapse: collapse;
@@ -87,6 +103,17 @@
                         <input type="date" wire:model.live="toDate"
                                class="fi-input w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5" />
                     </label>
+
+                    <label class="text-xs font-medium space-y-1">
+                        <span class="block text-gray-500">الشيفت (8 ساعات)</span>
+                        <select wire:model.live="shift"
+                                class="fi-input w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5">
+                            <option value="">توتال اليوم / الكل (24 ساعة)</option>
+                            @foreach(\App\Enums\WorkShift::cases() as $sCase)
+                                <option value="{{ $sCase->value }}">{{ $sCase->getLabel() }}</option>
+                            @endforeach
+                        </select>
+                    </label>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-end gap-3 pt-1">
@@ -102,6 +129,38 @@
                 </div>
             </div>
         </x-filament::section>
+
+        {{-- 3 Shifts + Daily Total Quick Cards --}}
+        <div class="brk-fees-shifts">
+            @foreach($shiftTotals['items'] as $sItem)
+                <button type="button"
+                        wire:click="selectShift('{{ $sItem['key'] }}')"
+                        class="rounded-xl bg-white dark:bg-gray-900 p-4 shadow-sm ring-1 text-right cursor-pointer transition {{ $shift === $sItem['key'] ? 'ring-2 ring-primary-600' : 'ring-gray-950/5 dark:ring-white/10 hover:ring-primary-400' }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-gray-900 dark:text-white">{{ $sItem['label'] }}</span>
+                        <span class="text-[11px] text-gray-500" dir="ltr">{{ $sItem['time_range'] }}</span>
+                    </div>
+                    <div class="mt-2 flex items-baseline gap-1.5" dir="ltr">
+                        <span class="text-xl font-extrabold" style="color: #D97706;">{{ $fmtDec($sItem['due_piasters']) }}</span>
+                        <span class="text-xs font-bold" style="color: #D97706;">ج.م</span>
+                    </div>
+                    <div class="mt-1 text-[11px] text-gray-500" dir="ltr">الصافي: {{ $fmtDec($sItem['net_piasters']) }} ج.م</div>
+                </button>
+            @endforeach
+
+            <button type="button"
+                    wire:click="selectShift('')"
+                    class="rounded-xl bg-white dark:bg-gray-900 p-4 shadow-sm ring-1 text-right cursor-pointer transition {{ $shift === '' ? 'ring-2 ring-primary-600 bg-primary-50/30 dark:bg-primary-950/20' : 'ring-gray-950/5 dark:ring-white/10 hover:ring-primary-400' }}">
+                <div class="text-xs font-bold text-gray-900 dark:text-white">
+                    {{ $shiftTotals['is_single_day'] ? 'توتال اليوم (24 ساعة)' : 'توتال الفترة (كل الشيفتات)' }}
+                </div>
+                <div class="mt-2 flex items-baseline gap-1.5" dir="ltr">
+                    <span class="text-xl font-extrabold" style="color: #2563EB;">{{ $fmtDec($shiftTotals['total']['due_piasters']) }}</span>
+                    <span class="text-xs font-bold" style="color: #2563EB;">ج.م</span>
+                </div>
+                <div class="mt-1 text-[11px] text-gray-500" dir="ltr">الصافي: {{ $fmtDec($shiftTotals['total']['net_piasters']) }} ج.م</div>
+            </button>
+        </div>
 
         {{-- Centered Total Doctor Fees Card (matching screenshot) --}}
         <div class="rounded-xl bg-white dark:bg-gray-900 p-6 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 text-center">

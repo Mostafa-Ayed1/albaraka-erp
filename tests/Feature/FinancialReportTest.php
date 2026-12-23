@@ -5,6 +5,7 @@ use App\Enums\AppointmentSource;
 use App\Enums\ExpenseCategory;
 use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
+use App\Enums\WorkShift;
 use App\Filament\Pages\ClinicRevenueReportPage;
 use App\Filament\Pages\DoctorFeesReportPage;
 use App\Filament\Pages\FinancialReportPage;
@@ -262,4 +263,117 @@ test('doctor fees report page renders, calculates net and percentage, exports cs
         ->assertSee('500.00')
         ->call('exportExcel')
         ->assertFileDownloaded();
+});
+
+test('reports split the day into three 8-hour shifts and compute exact daily total', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $today = Carbon::today('Africa/Cairo')->toDateString();
+
+    $specialty = Specialty::query()->create([
+        'name' => 'باطنة',
+        'slug' => 'internal-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. طارق نبيل',
+        'slug' => 'doc-' . uniqid(),
+        'title' => 'استشاري',
+        'fee_piasters' => 20000, // 200 EGP
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doctor->schedules()->create(['weekday' => $d, 'start_time' => '00:00', 'end_time' => '23:30', 'slot_minutes' => 30]);
+    }
+
+    // Night shift booking + payment (02:00 AM -> 00:00..07:59)
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(0, 30));
+    app(BookingService::class)->createClinic(
+        $doctor,
+        $today,
+        '02:00',
+        'مريض ليلي',
+        '01011111111',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    // Morning shift booking + payment (10:00 AM -> 08:00..15:59)
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(8, 30));
+    app(BookingService::class)->createClinic(
+        $doctor,
+        $today,
+        '10:00',
+        'مريض صباحي',
+        '01022222222',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    // Evening shift booking + payment (18:00 -> 16:00..23:59) with extra 300 EGP procedure
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(16, 30));
+    app(BookingService::class)->createProsthetic(
+        $doctor,
+        $today,
+        '18:00',
+        'مريض مسائي',
+        '01033333333',
+        40000, // 400 EGP
+        null,
+        0,
+        'إجراء مسائي',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Instapay, 'reference' => 'IP-EV'],
+        $owner,
+    );
+
+    $service = app(FinancialReportService::class);
+    $full = $service->summarize($today, $today);
+
+    expect($full['shifts']['is_single_day'])->toBeTrue()
+        ->and($full['shifts']['items'][WorkShift::Night->value]['collected_total_piasters'])->toBe(20000)
+        ->and($full['shifts']['items'][WorkShift::Morning->value]['collected_total_piasters'])->toBe(20000)
+        ->and($full['shifts']['items'][WorkShift::Evening->value]['collected_total_piasters'])->toBe(40000)
+        ->and($full['shifts']['total']['collected_total_piasters'])->toBe(80000)
+        ->and($full['income']['collected_total_piasters'])->toBe(80000);
+
+    $eveningOnly = $service->summarize($today, $today, WorkShift::Evening);
+    expect($eveningOnly['income']['collected_total_piasters'])->toBe(40000)
+        ->and($eveningOnly['doctors']['total_doctor_share_piasters'])->toBe(20000);
+
+    Livewire::test(FinancialReportPage::class)
+        ->call('applyPreset', 'today')
+        ->assertSee('توتال اليوم')
+        ->assertSee('الشيفت الصباحي')
+        ->assertSee('الشيفت المسائي')
+        ->assertSee('الشيفت الليلي')
+        ->call('applyShift', WorkShift::Evening->value)
+        ->assertSee('400.00');
+
+    Livewire::test(ClinicRevenueReportPage::class)
+        ->set('fromDate', $today)
+        ->set('toDate', $today)
+        ->assertSee('توتال اليوم (24 ساعة)')
+        ->assertSee('مريض صباحي')
+        ->assertSee('مريض مسائي')
+        ->call('selectShift', WorkShift::Morning->value)
+        ->assertSee('مريض صباحي')
+        ->assertDontSee('مريض مسائي');
+
+    Livewire::test(DoctorFeesReportPage::class)
+        ->set('fromDate', $today)
+        ->set('toDate', $today)
+        ->assertSee('توتال اليوم (24 ساعة)')
+        ->assertSee('400.00')
+        ->call('selectShift', WorkShift::Evening->value)
+        ->assertSee('200.00');
 });

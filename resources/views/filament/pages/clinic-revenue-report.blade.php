@@ -2,6 +2,7 @@
     @php
         $items = $this->items;
         $totals = $this->totals;
+        $shiftBreakdown = $this->shiftBreakdown;
         $fmt = fn (int $p): string => \App\Support\Money::format($p);
         $fmtDec = fn (int $p): string => number_format($p / 100, 2, '.', '');
     @endphp
@@ -12,8 +13,19 @@
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 1rem;
         }
+        .brk-rev-shifts {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.85rem;
+        }
+        @media (max-width: 1024px) {
+            .brk-rev-shifts {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
         @media (max-width: 768px) {
-            .brk-rev-summary {
+            .brk-rev-summary,
+            .brk-rev-shifts {
                 grid-template-columns: repeat(1, minmax(0, 1fr));
             }
         }
@@ -125,6 +137,17 @@
                         <input type="date" wire:model.live="toDate"
                                class="fi-input w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5" />
                     </label>
+
+                    <label class="text-xs font-medium space-y-1">
+                        <span class="block text-gray-500">الشيفت (8 ساعات)</span>
+                        <select wire:model.live="shift"
+                                class="fi-input w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5">
+                            <option value="">توتال اليوم / الكل (24 ساعة)</option>
+                            @foreach(\App\Enums\WorkShift::cases() as $sCase)
+                                <option value="{{ $sCase->value }}">{{ $sCase->getLabel() }}</option>
+                            @endforeach
+                        </select>
+                    </label>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-end gap-3 pt-1">
@@ -140,6 +163,38 @@
                 </div>
             </div>
         </x-filament::section>
+
+        {{-- 3 Shifts + Daily Total Quick Cards --}}
+        <div class="brk-rev-shifts">
+            @foreach($shiftBreakdown['items'] as $sItem)
+                <button type="button"
+                        wire:click="selectShift('{{ $sItem['key'] }}')"
+                        class="brk-rev-kpi text-right cursor-pointer transition {{ $shift === $sItem['key'] ? 'ring-2 ring-primary-600' : 'hover:border-primary-400' }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-gray-900 dark:text-white">{{ $sItem['label'] }}</span>
+                        <span class="text-[11px] text-gray-500" dir="ltr">{{ $sItem['time_range'] }}</span>
+                    </div>
+                    <div class="mt-2 text-lg font-extrabold" style="color: #059669;">{{ $fmt($sItem['collected_piasters']) }}</div>
+                    <div class="mt-1 text-[11px] text-gray-500">
+                        الفواتير: {{ $fmt($sItem['total_piasters']) }} · البنود: {{ $sItem['count'] }}
+                    </div>
+                </button>
+            @endforeach
+
+            <button type="button"
+                    wire:click="selectShift('')"
+                    class="brk-rev-kpi text-right cursor-pointer transition {{ $shift === '' ? 'ring-2 ring-primary-600 bg-primary-50/40 dark:bg-primary-950/20' : 'hover:border-primary-400' }}">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-gray-900 dark:text-white">
+                        {{ $shiftBreakdown['is_single_day'] ? 'توتال اليوم (24 ساعة)' : 'توتال الفترة (كل الشيفتات)' }}
+                    </span>
+                </div>
+                <div class="mt-2 text-lg font-extrabold" style="color: #2563EB;">{{ $fmt($shiftBreakdown['total']['collected_piasters']) }}</div>
+                <div class="mt-1 text-[11px] text-gray-500">
+                    الفواتير: {{ $fmt($shiftBreakdown['total']['total_piasters']) }} · البنود: {{ $shiftBreakdown['total']['count'] }}
+                </div>
+            </button>
+        </div>
 
         {{-- Summary KPIs --}}
         <div class="brk-rev-summary">
@@ -163,6 +218,7 @@
                 <thead>
                     <tr>
                         <th>التاريخ / الوقت</th>
+                        <th>الشيفت</th>
                         <th>العيادة</th>
                         <th>الطبيب</th>
                         <th>التخصص</th>
@@ -193,6 +249,9 @@
                                     {{ $appt?->slot_time ? \App\Support\SlotFormatter::toArabic12h($appt->slot_time) : '' }}
                                 </div>
                             </td>
+                            <td class="text-xs font-medium text-gray-700 dark:text-gray-200">
+                                {{ $appt?->slot_time ? \App\Enums\WorkShift::fromSlotTime($appt->slot_time)->shortLabel() : '—' }}
+                            </td>
                             <td>{{ $appt?->type?->getLabel() ?? '—' }}</td>
                             <td class="font-semibold">{{ $appt?->doctor?->name ?? '—' }}</td>
                             <td class="text-gray-600 dark:text-gray-300">{{ $appt?->doctor?->specialty?->name ?? '—' }}</td>
@@ -216,7 +275,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" style="padding: 2.5rem; color: #64748b;">
+                            <td colspan="12" style="padding: 2.5rem; color: #64748b;">
                                 لا توجد بنود إيرادات مطابقة للفلاتر المحددة.
                             </td>
                         </tr>

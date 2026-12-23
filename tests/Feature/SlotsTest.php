@@ -147,6 +147,7 @@ test('schedule time options format hours with morning and evening labels and ren
             'specialty_id' => $spec->id,
             'name' => 'د. سامي',
             'fee_piasters' => '300',
+            'commission_percent' => 50,
             'is_available' => true,
             'schedules' => [
                 [
@@ -182,6 +183,17 @@ test('emergency specialty defaults doctor fee_piasters to 0 while normal special
     $this->actingAs($owner);
 
     $emergencySpec = Specialty::query()->create(['name' => 'الطوارئ', 'slug' => 'emergency', 'default_commission_percent' => 50, 'is_active' => true]);
+    $normalSpec = Specialty::query()->create(['name' => 'جلدية', 'slug' => 'derm-' . uniqid(), 'is_active' => true]);
+
+    // Normal specialty without commission_percent fails required validation
+    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
+        ->fillForm([
+            'specialty_id' => $normalSpec->id,
+            'name' => 'د. جلدية',
+            'fee_piasters' => '300',
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['commission_percent' => 'required']);
 
     \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
         ->fillForm([
@@ -190,10 +202,12 @@ test('emergency specialty defaults doctor fee_piasters to 0 while normal special
         ])
         ->assertFormSet([
             'fee_piasters' => '0',
+            'commission_percent' => '50',
         ])
         ->call('create')
         ->assertHasNoFormErrors();
 
     $emDoc = \App\Models\Doctor::query()->where('name', 'د. طوارئ')->firstOrFail();
-    expect($emDoc->fee_piasters)->toBe(0);
+    expect($emDoc->fee_piasters)->toBe(0)
+        ->and($emDoc->commission_percent)->toBe(50);
 });

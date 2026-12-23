@@ -43,7 +43,7 @@ class BookingService
     public function createClinic(
         Doctor $doctor,
         string $date,
-        string $slotTime,
+        ?string $slotTime,
         string $patientName,
         string $patientPhone,
         AppointmentSource $source = AppointmentSource::Website,
@@ -90,17 +90,27 @@ class BookingService
                 /** @var Doctor $lockedDoctor */
                 $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
 
-                $slots = $this->slotService->availableSlots($lockedDoctor, $date);
-                $matched = $slots->firstWhere('value', $slotTime);
+                $isWalkin = $source === AppointmentSource::Walkin;
+                if (filled($slotTime)) {
+                    $slots = $this->slotService->availableSlots($lockedDoctor, $date);
+                    $matched = $slots->firstWhere('value', $slotTime);
 
-                if (! $matched || $matched['taken']) {
-                    throw ValidationException::withMessages([
-                        'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
-                    ]);
+                    if (! $matched || $matched['taken']) {
+                        throw ValidationException::withMessages([
+                            'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
+                        ]);
+                    }
+                    $effectiveSlot = $slotTime;
+                } else {
+                    if (! $isWalkin) {
+                        throw ValidationException::withMessages([
+                            'slot_time' => 'اختر ميعاد الكشف.',
+                        ]);
+                    }
+                    $effectiveSlot = $this->resolveWalkinSlot($lockedDoctor, $date);
                 }
 
                 $subtotal = $lockedDoctor->fee_piasters;
-                $isWalkin = $source === AppointmentSource::Walkin;
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
                 $lockedDoctor->loadMissing('specialty');
@@ -127,7 +137,7 @@ class BookingService
                     'patient_phone' => $normalizedPhone,
                     'doctor_id' => $lockedDoctor->id,
                     'appointment_date' => $date,
-                    'slot_time' => $slotTime,
+                    'slot_time' => $effectiveSlot,
                     'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Clinic),
                     'subtotal_piasters' => $subtotal,
                     'home_visit_fee_piasters' => 0,
@@ -194,7 +204,7 @@ class BookingService
     public function createProsthetic(
         Doctor $doctor,
         string $date,
-        string $slotTime,
+        ?string $slotTime,
         string $patientName,
         string $patientPhone,
         int $prostheticPricePiasters,
@@ -267,16 +277,26 @@ class BookingService
                 /** @var Doctor $lockedDoctor */
                 $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
 
-                $slots = $this->slotService->availableSlots($lockedDoctor, $date);
-                $matched = $slots->firstWhere('value', $slotTime);
+                $isWalkin = $source === AppointmentSource::Walkin;
+                if (filled($slotTime)) {
+                    $slots = $this->slotService->availableSlots($lockedDoctor, $date);
+                    $matched = $slots->firstWhere('value', $slotTime);
 
-                if (! $matched || $matched['taken']) {
-                    throw ValidationException::withMessages([
-                        'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
-                    ]);
+                    if (! $matched || $matched['taken']) {
+                        throw ValidationException::withMessages([
+                            'slot_time' => 'الميعاد ده اتحجز، اختار ميعاد تاني.',
+                        ]);
+                    }
+                    $effectiveSlot = $slotTime;
+                } else {
+                    if (! $isWalkin) {
+                        throw ValidationException::withMessages([
+                            'slot_time' => 'اختر ميعاد الحجز.',
+                        ]);
+                    }
+                    $effectiveSlot = $this->resolveWalkinSlot($lockedDoctor, $date);
                 }
 
-                $isWalkin = $source === AppointmentSource::Walkin;
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
                 $desc = filled($prostheticDescription) ? trim($prostheticDescription) : 'تركيبة أسنان';
 
@@ -290,7 +310,7 @@ class BookingService
                     'patient_phone' => $normalizedPhone,
                     'doctor_id' => $lockedDoctor->id,
                     'appointment_date' => $date,
-                    'slot_time' => $slotTime,
+                    'slot_time' => $effectiveSlot,
                     'queue_number' => $this->nextQueueNumber($date, $lockedDoctor, AppointmentType::Prosthetic),
                     'subtotal_piasters' => $prostheticPricePiasters,
                     'home_visit_fee_piasters' => 0,
@@ -353,7 +373,7 @@ class BookingService
     public function createEmergency(
         ?Doctor $doctor,
         string $date,
-        string $slotTime,
+        ?string $slotTime,
         string $patientName,
         string $patientPhone,
         int $totalPricePiasters,
@@ -418,23 +438,7 @@ class BookingService
                 ? Doctor::query()->with('specialty')->whereKey($doctor->id)->lockForUpdate()->firstOrFail()
                 : null;
 
-            $effectiveSlot = substr(trim($slotTime), 0, 5);
-            if ($lockedDoctor) {
-                $base = Carbon::createFromFormat('H:i', $effectiveSlot);
-                for ($offset = 0; $offset < 60; $offset++) {
-                    $candidate = $base->copy()->addMinutes($offset)->format('H:i');
-                    $taken = Appointment::query()
-                        ->where('doctor_id', $lockedDoctor->id)
-                        ->whereDate('appointment_date', $date)
-                        ->where('slot_time', $candidate)
-                        ->where('status', '!=', AppointmentStatus::Cancelled->value)
-                        ->exists();
-                    if (! $taken) {
-                        $effectiveSlot = $candidate;
-                        break;
-                    }
-                }
-            }
+            $effectiveSlot = $this->resolveWalkinSlot($lockedDoctor, $date, $slotTime);
 
             $netProfit = max(0, $totalPricePiasters - $suppliesCostPiasters);
             $doctorPercent = $lockedDoctor ? 50 : null;
@@ -517,7 +521,7 @@ class BookingService
         AppointmentType $type,
         array $serviceIds,
         string $date,
-        string $slotTime,
+        ?string $slotTime,
         string $patientName,
         string $patientPhone,
         ?string $address = null,
@@ -609,6 +613,9 @@ class BookingService
                 : 0;
             $total = $subtotal + $homeFee;
             $isWalkin = $source === AppointmentSource::Walkin;
+            $effectiveSlot = filled($slotTime)
+                ? substr(trim($slotTime), 0, 5)
+                : Carbon::now(SlotService::TIMEZONE)->format('H:i');
             $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
             $appointment = Appointment::query()->create([
@@ -622,7 +629,7 @@ class BookingService
                 'doctor_id' => null,
                 'address' => $type === AppointmentType::Home ? $cleanAddress : null,
                 'appointment_date' => $date,
-                'slot_time' => $slotTime,
+                'slot_time' => $effectiveSlot,
                 'queue_number' => $this->nextQueueNumber($date, null, $type),
                 'subtotal_piasters' => $subtotal,
                 'home_visit_fee_piasters' => $homeFee,
@@ -1040,6 +1047,34 @@ class BookingService
             ->max('queue_number');
 
         return ((int) $max) + 1;
+    }
+
+    protected function resolveWalkinSlot(?Doctor $lockedDoctor, string $date, ?string $preferredSlot = null): string
+    {
+        $baseTime = filled($preferredSlot)
+            ? substr(trim($preferredSlot), 0, 5)
+            : Carbon::now(SlotService::TIMEZONE)->format('H:i');
+
+        if (! $lockedDoctor) {
+            return $baseTime;
+        }
+
+        $taken = Appointment::query()
+            ->where('doctor_id', $lockedDoctor->id)
+            ->whereDate('appointment_date', $date)
+            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->pluck('slot_time')
+            ->flip();
+
+        $base = Carbon::createFromFormat('H:i', $baseTime);
+        for ($offset = 0; $offset < 1440; $offset++) {
+            $candidate = $base->copy()->addMinutes($offset)->format('H:i');
+            if (! $taken->has($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $baseTime;
     }
 
     protected function generateUniqueBookingCode(): string
