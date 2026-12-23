@@ -7,6 +7,7 @@ use App\Enums\AppointmentType;
 use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
 use App\Filament\Resources\Appointments\AppointmentResource;
+use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\Doctor;
 use App\Models\Service;
@@ -16,6 +17,7 @@ use App\Services\BookingService;
 use App\Services\DentalLabService;
 use App\Support\Money;
 use App\Support\PhoneNormalizer;
+use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
@@ -28,6 +30,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
@@ -38,6 +41,48 @@ class CreateAppointment extends CreateRecord
     protected static ?string $title = 'الاستقبال — حجز سريع';
 
     protected Width|string|null $maxContentWidth = Width::Full;
+
+    protected static bool $canCreateAnother = false;
+
+    protected ?Appointment $lastCreatedAppointment = null;
+
+    protected function getCreateFormAction(): Action
+    {
+        return parent::getCreateFormAction()
+            ->label('إضافة وطباعة')
+            ->icon(Heroicon::OutlinedPrinter);
+    }
+
+    protected function getCreatedNotificationTitle(): ?string
+    {
+        if ($this->lastCreatedAppointment) {
+            $queue = $this->lastCreatedAppointment->queue_number;
+            $queueSuffix = $queue ? " — الدور رقم {$queue}" : '';
+
+            return "تم الحجز ({$this->lastCreatedAppointment->booking_code}){$queueSuffix} — جاري الطباعة";
+        }
+
+        return 'تم الحجز وبدء طباعة الريسيت';
+    }
+
+    protected function afterCreate(): void
+    {
+        $this->lastCreatedAppointment = $this->record instanceof Appointment ? $this->record : null;
+    }
+
+    public function create(bool $another = false): void
+    {
+        $this->lastCreatedAppointment = null;
+
+        parent::create(another: true);
+
+        if ($this->lastCreatedAppointment !== null) {
+            $this->dispatch(
+                'brk-print-receipt',
+                url: route('appointments.receipt', $this->lastCreatedAppointment) . '?embed=1&_t=' . hrtime(true),
+            );
+        }
+    }
 
     public function form(Schema $schema): Schema
     {

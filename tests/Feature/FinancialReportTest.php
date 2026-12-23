@@ -351,7 +351,9 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         ->and($eveningOnly['doctors']['total_doctor_share_piasters'])->toBe(20000);
 
     Livewire::test(FinancialReportPage::class)
-        ->call('applyPreset', 'today')
+        ->assertSet('preset', 'today')
+        ->assertSet('fromDate', $today)
+        ->assertSet('toDate', $today)
         ->assertSee('توتال اليوم')
         ->assertSee('الشيفت الصباحي')
         ->assertSee('الشيفت المسائي')
@@ -360,8 +362,8 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         ->assertSee('400.00');
 
     Livewire::test(ClinicRevenueReportPage::class)
-        ->set('fromDate', $today)
-        ->set('toDate', $today)
+        ->assertSet('fromDate', $today)
+        ->assertSet('toDate', $today)
         ->assertSee('توتال اليوم (24 ساعة)')
         ->assertSee('مريض صباحي')
         ->assertSee('مريض مسائي')
@@ -370,8 +372,8 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         ->assertDontSee('مريض مسائي');
 
     Livewire::test(DoctorFeesReportPage::class)
-        ->set('fromDate', $today)
-        ->set('toDate', $today)
+        ->assertSet('fromDate', $today)
+        ->assertSet('toDate', $today)
         ->assertSee('توتال اليوم (24 ساعة)')
         ->assertSee('400.00')
         ->call('selectShift', WorkShift::Evening->value)

@@ -24,7 +24,7 @@ class FinancialReportPage extends Page
 
     protected string $view = 'filament.pages.financial-report';
 
-    public string $preset = 'month';
+    public string $preset = 'today';
 
     public string $fromDate = '';
 
@@ -39,7 +39,7 @@ class FinancialReportPage extends Page
 
     public function mount(): void
     {
-        $this->applyPreset('month');
+        $this->applyPreset('today');
     }
 
     public function applyPreset(string $preset): void
@@ -84,8 +84,9 @@ class FinancialReportPage extends Page
 
     public function getReportProperty(): array
     {
-        $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
-        $to = $this->toDate !== '' ? $this->toDate : Carbon::now('Africa/Cairo')->endOfMonth()->toDateString();
+        $today = Carbon::now('Africa/Cairo')->toDateString();
+        $from = $this->fromDate !== '' ? $this->fromDate : $today;
+        $to = $this->toDate !== '' ? $this->toDate : $today;
 
         if ($from > $to) {
             [$from, $to] = [$to, $from];

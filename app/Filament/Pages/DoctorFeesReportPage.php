@@ -50,16 +50,16 @@ class DoctorFeesReportPage extends Page
 
     public function mount(): void
     {
-        $now = Carbon::now('Africa/Cairo');
-        $this->fromDate = $now->copy()->startOfMonth()->toDateString();
-        $this->toDate = $now->copy()->endOfMonth()->toDateString();
+        $today = Carbon::now('Africa/Cairo')->toDateString();
+        $this->fromDate = $today;
+        $this->toDate = $today;
     }
 
     public function resetFilters(): void
     {
-        $now = Carbon::now('Africa/Cairo');
-        $this->fromDate = $now->copy()->startOfMonth()->toDateString();
-        $this->toDate = $now->copy()->endOfMonth()->toDateString();
+        $today = Carbon::now('Africa/Cairo')->toDateString();
+        $this->fromDate = $today;
+        $this->toDate = $today;
         $this->search = '';
         $this->specialtyId = '';
         $this->doctorId = '';
@@ -145,8 +145,9 @@ class DoctorFeesReportPage extends Page
      */
     private function resolvedDateRange(): array
     {
-        $from = $this->fromDate !== '' ? $this->fromDate : Carbon::now('Africa/Cairo')->startOfMonth()->toDateString();
-        $to = $this->toDate !== '' ? $this->toDate : Carbon::now('Africa/Cairo')->endOfMonth()->toDateString();
+        $today = Carbon::now('Africa/Cairo')->toDateString();
+        $from = $this->fromDate !== '' ? $this->fromDate : $today;
+        $to = $this->toDate !== '' ? $this->toDate : $today;
 
         if ($from > $to) {
             [$from, $to] = [$to, $from];

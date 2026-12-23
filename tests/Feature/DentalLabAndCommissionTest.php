@@ -482,6 +482,7 @@ test('reception CreateAppointment books clinic appointments without slot_time an
     $today = Carbon::now('Africa/Cairo')->toDateString();
 
     Livewire::test(CreateAppointment::class)
+        ->assertSee('إضافة وطباعة')
         ->assertFormFieldDoesNotExist('slot_time')
         ->fillForm([
             'type' => AppointmentType::Clinic->value,
@@ -493,7 +494,8 @@ test('reception CreateAppointment books clinic appointments without slot_time an
             'method' => PaymentMethod::Cash->value,
         ])
         ->call('create')
-        ->assertHasNoFormErrors();
+        ->assertHasNoFormErrors()
+        ->assertDispatched('brk-print-receipt');
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
