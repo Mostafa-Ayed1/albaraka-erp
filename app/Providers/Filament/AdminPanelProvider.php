@@ -39,6 +39,7 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => '#0E7C7B',
             ])
             ->sidebarCollapsibleOnDesktop()
+            ->resourceCreatePageRedirect('create')
             ->databaseNotifications()
             ->databaseNotificationsPolling('30s')
             ->multiFactorAuthentication(
