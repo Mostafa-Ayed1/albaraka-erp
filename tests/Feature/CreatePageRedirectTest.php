@@ -10,8 +10,11 @@ use App\Filament\Resources\Specialties\Pages\CreateSpecialty;
 use App\Filament\Resources\Specialties\SpecialtyResource;
 use App\Filament\Resources\Workstations\Pages\CreateWorkstation;
 use App\Filament\Resources\Workstations\WorkstationResource;
+use App\Models\Doctor;
+use App\Models\Expense;
 use App\Models\Specialty;
 use App\Models\User;
+use App\Models\Workstation;
 use Livewire\Livewire;
 
 test('saving a new record on create pages redirects back to create page for adding another', function (): void {
@@ -35,7 +38,7 @@ test('saving a new record on create pages redirects back to create page for addi
         ])
         ->call('create')
         ->assertHasNoFormErrors()
-        ->assertRedirect(DoctorResource::getUrl('create'));
+        ->assertRedirect(DoctorResource::getUrl('create', ['record' => Doctor::query()->latest('id')->firstOrFail()]));
 
     Livewire::test(CreateSpecialty::class)
         ->fillForm([
@@ -44,7 +47,7 @@ test('saving a new record on create pages redirects back to create page for addi
         ])
         ->call('create')
         ->assertHasNoFormErrors()
-        ->assertRedirect(SpecialtyResource::getUrl('create'));
+        ->assertRedirect(SpecialtyResource::getUrl('create', ['record' => Specialty::query()->latest('id')->firstOrFail()]));
 
     Livewire::test(CreateExpense::class)
         ->fillForm([
@@ -56,7 +59,7 @@ test('saving a new record on create pages redirects back to create page for addi
         ])
         ->call('create')
         ->assertHasNoFormErrors()
-        ->assertRedirect(ExpenseResource::getUrl('create'));
+        ->assertRedirect(ExpenseResource::getUrl('create', ['record' => Expense::query()->latest('id')->firstOrFail()]));
 
     Livewire::test(CreateWorkstation::class)
         ->fillForm([
@@ -65,5 +68,5 @@ test('saving a new record on create pages redirects back to create page for addi
         ])
         ->call('create')
         ->assertHasNoFormErrors()
-        ->assertRedirect(WorkstationResource::getUrl('create'));
+        ->assertRedirect(WorkstationResource::getUrl('create', ['record' => Workstation::query()->latest('id')->firstOrFail()]));
 });
