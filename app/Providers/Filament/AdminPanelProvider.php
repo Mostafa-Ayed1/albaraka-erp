@@ -57,11 +57,6 @@ class AdminPanelProvider extends PanelProvider
                     ->url(fn (): string => AppointmentResource::getUrl('create'))
                     ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.appointments.create'))
                     ->visible(fn (): bool => auth()->user()?->can('appointments.create') ?? false),
-                NavigationItem::make('شاشة الدور')
-                    ->icon(Heroicon::OutlinedTv)
-                    ->sort(10)
-                    ->url(fn (): string => route('queue.display'), shouldOpenInNewTab: true)
-                    ->visible(fn (): bool => auth()->user()?->can('appointments.view') ?? false),
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([

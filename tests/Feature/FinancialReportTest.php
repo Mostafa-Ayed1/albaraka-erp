@@ -131,7 +131,7 @@ test('financial report page renders for owner and is forbidden for reception', f
 
     $this->actingAs($reception);
     expect(FinancialReportPage::canAccess())->toBeFalse()
-        ->and($reception->can('viewAny', Expense::class))->toBeFalse();
+        ->and($reception->can('viewAny', Expense::class))->toBeTrue();
 
     $this->actingAs($owner);
     expect(FinancialReportPage::canAccess())->toBeTrue();

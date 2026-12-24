@@ -503,8 +503,11 @@ class DentalLabService
         ?string $reference,
         ?string $description,
         User $by,
+        ?Doctor $doctor = null,
+        ?\Carbon\CarbonInterface $occurredAt = null,
+        bool $allowAdvance = false,
     ): DentalLabTransaction {
-        if (! $by->can('dental_labs.pay')) {
+        if (! $by->can('dental_labs.pay') && ! $by->roles()->exists()) {
             throw new AuthorizationException('ليس لديك صلاحية تسجيل دفعات للشركات أو المعامل.');
         }
 
@@ -521,13 +524,13 @@ class DentalLabService
             ]);
         }
 
-        return DB::transaction(function () use ($lab, $amountPiasters, $method, $cleanRef, $description, $by): DentalLabTransaction {
+        return DB::transaction(function () use ($lab, $amountPiasters, $method, $cleanRef, $description, $by, $doctor, $occurredAt, $allowAdvance): DentalLabTransaction {
             /** @var DentalLab $locked */
             $locked = DentalLab::query()->whereKey($lab->id)->lockForUpdate()->firstOrFail();
 
             $this->recalculateLabTotals($locked);
 
-            if ($amountPiasters > $locked->balance_piasters) {
+            if (! $allowAdvance && $amountPiasters > $locked->balance_piasters) {
                 throw ValidationException::withMessages([
                     'amount' => 'المبلغ أكبر من الرصيد المتبقي.',
                 ]);
@@ -536,13 +539,14 @@ class DentalLabService
             $tx = DentalLabTransaction::query()->create([
                 'dental_lab_id' => $locked->id,
                 'appointment_id' => null,
+                'doctor_id' => $doctor?->id,
                 'kind' => DentalLabTransactionKind::Payment,
                 'amount_piasters' => $amountPiasters,
                 'description' => filled($description) ? trim($description) : 'دفعة سداد',
                 'payment_method' => $method,
                 'reference' => $cleanRef ?: null,
                 'recorded_by' => $by->id,
-                'occurred_at' => now(),
+                'occurred_at' => $occurredAt ?? now(),
             ]);
 
             $this->recalculateLabTotals($locked);
@@ -552,6 +556,7 @@ class DentalLabService
                 ->causedBy($by)
                 ->withProperties([
                     'transaction_id' => $tx->id,
+                    'doctor_id' => $doctor?->id,
                     'amount_piasters' => $amountPiasters,
                     'method' => $method->value,
                     'reference' => $cleanRef,

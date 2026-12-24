@@ -6,8 +6,10 @@ use App\Filament\Pages\ManageSettings;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\NewsPost;
+use App\Models\Patient;
 use App\Models\Specialty;
 use App\Models\User;
+use Spatie\Permission\Models\Role;
 
 test('appointments:expire-pending cancels only expired unpaid pending appointments', function (): void {
     $expiredUnpaid = Appointment::query()->create([
@@ -58,7 +60,14 @@ test('reception cannot access settings, doctors, or activity log', function (): 
         ->and($reception->can('viewAny', Doctor::class))->toBeFalse()
         ->and($reception->can('viewAny', Specialty::class))->toBeFalse()
         ->and($reception->can('viewAny', User::class))->toBeFalse()
-        ->and($reception->can('viewAny', Appointment::class))->toBeTrue();
+        ->and($reception->can('viewAny', Appointment::class))->toBeTrue()
+        ->and($reception->can('viewAny', Patient::class))->toBeTrue();
+
+    $customRole = Role::findOrCreate('nurse_supervisor', 'web');
+    $customUser = User::factory()->create();
+    $customUser->assignRole($customRole);
+
+    expect($customUser->can('viewAny', Patient::class))->toBeTrue();
 });
 
 test('public routes return 200', function (): void {

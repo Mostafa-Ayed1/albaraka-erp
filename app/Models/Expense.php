@@ -16,6 +16,8 @@ class Expense extends Model
 
     protected $fillable = [
         'appointment_id',
+        'employee_id',
+        'employee_adjustment_id',
         'category',
         'title',
         'amount_piasters',
@@ -44,6 +46,16 @@ class Expense extends Model
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class);
+    }
+
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
+    public function employeeAdjustment(): BelongsTo
+    {
+        return $this->belongsTo(EmployeeAdjustment::class);
     }
 
     public function recordedBy(): BelongsTo

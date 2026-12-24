@@ -7,14 +7,18 @@ use Filament\Support\Contracts\HasLabel;
 
 enum ExpenseCategory: string implements HasLabel, HasColor
 {
+    case PettyCash = 'petty_cash';
+    case EmployeeAdvance = 'employee_advance';
     case Supplies = 'supplies';
     case Maintenance = 'maintenance';
     case Utilities = 'utilities';
     case Other = 'other';
 
     public function getLabel(): string
-        {
+    {
         return match ($this) {
+            self::PettyCash => 'مصروفات نثرية',
+            self::EmployeeAdvance => 'سلف موظفين',
             self::Supplies => 'مستلزمات طبية',
             self::Maintenance => 'صيانة وتجهيزات',
             self::Utilities => 'كهرباء ومياه وإنترنت',
@@ -25,8 +29,10 @@ enum ExpenseCategory: string implements HasLabel, HasColor
     public function getColor(): string|array|null
     {
         return match ($this) {
+            self::PettyCash => 'primary',
+            self::EmployeeAdvance => 'info',
             self::Supplies => 'warning',
-            self::Maintenance => 'info',
+            self::Maintenance => 'gray',
             self::Utilities => 'gray',
             self::Other => 'primary',
         };

@@ -9,12 +9,12 @@ class PatientPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('patients.view');
+        return $user->can('patients.view') || $user->roles()->exists();
     }
 
     public function view(User $user, Patient $patient): bool
     {
-        return $user->can('patients.view');
+        return $this->viewAny($user);
     }
 
     public function create(User $user): bool

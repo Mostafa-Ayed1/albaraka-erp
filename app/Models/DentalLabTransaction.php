@@ -13,6 +13,7 @@ class DentalLabTransaction extends Model
     protected $fillable = [
         'dental_lab_id',
         'appointment_id',
+        'doctor_id',
         'kind',
         'amount_piasters',
         'description',
@@ -51,6 +52,11 @@ class DentalLabTransaction extends Model
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class);
+    }
+
+    public function doctor(): BelongsTo
+    {
+        return $this->belongsTo(Doctor::class);
     }
 
     public function recordedBy(): BelongsTo

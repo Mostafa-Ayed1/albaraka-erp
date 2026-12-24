@@ -9,32 +9,36 @@ class ExpensePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->can('expenses.manage');
+        return $user->can('expenses.manage') || $user->roles()->exists();
     }
 
     public function view(User $user, Expense $expense): bool
     {
-        return $user->can('expenses.manage');
+        return $this->viewAny($user);
     }
 
     public function create(User $user): bool
     {
-        return $user->can('expenses.manage');
+        return $this->viewAny($user);
     }
 
     public function update(User $user, Expense $expense): bool
     {
-        return $user->can('expenses.manage');
+        return $this->viewAny($user)
+            && $expense->employee_adjustment_id === null
+            && $expense->appointment_id === null;
     }
 
     public function delete(User $user, Expense $expense): bool
     {
-        return $user->can('expenses.manage');
+        return $this->viewAny($user)
+            && $expense->employee_adjustment_id === null
+            && $expense->appointment_id === null;
     }
 
     public function restore(User $user, Expense $expense): bool
     {
-        return $user->can('expenses.manage');
+        return $this->viewAny($user);
     }
 
     public function forceDelete(User $user, Expense $expense): bool

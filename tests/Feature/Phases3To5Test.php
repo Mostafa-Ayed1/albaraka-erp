@@ -161,7 +161,7 @@ test('commission calculator computes consistent rounded split and appointment di
         ->and($em['percent'])->toBe(50);
 });
 
-test('appointment can be rescheduled, reminders sent for tomorrow, and queue display screen renders', function (): void {
+test('appointment can be rescheduled and reminders sent for tomorrow', function (): void {
     $this->travelTo(Carbon::today('Africa/Cairo')->setTime(9, 0));
     $owner = User::factory()->create();
     $owner->assignRole('owner');
@@ -195,13 +195,7 @@ test('appointment can be rescheduled, reminders sent for tomorrow, and queue dis
         $owner,
     );
 
-    // Queue display shows today's queue number without leaking patient phone
-    $this->get(route('queue.display'))
-        ->assertOk()
-        ->assertSee('شاشة الدور')
-        ->assertSee('رمد')
-        ->assertSee('د. فريد')
-        ->assertDontSee('01044445555');
+    $this->get('/queue-display')->assertNotFound();
 
     // Reschedule to tomorrow via Filament action
     Livewire::test(ListAppointments::class)

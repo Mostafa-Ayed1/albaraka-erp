@@ -83,6 +83,7 @@ class FinancialReportService
             ]);
 
         $expenses = Expense::query()
+            ->where('category', '!=', ExpenseCategory::EmployeeAdvance->value)
             ->whereBetween('expense_date', [$fromDate, $toDate])
             ->get(['category', 'amount_piasters', 'expense_date', 'created_at']);
 
@@ -318,6 +319,9 @@ class FinancialReportService
         $byCategory = [];
         $totalExpenses = 0;
         foreach (ExpenseCategory::cases() as $cat) {
+            if ($cat === ExpenseCategory::EmployeeAdvance) {
+                continue;
+            }
             $val = (int) ($expenseByCat[$cat->value] ?? 0);
             $byCategory[$cat->value] = [
                 'label' => $cat->getLabel(),

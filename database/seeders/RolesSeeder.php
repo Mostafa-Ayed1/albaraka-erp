@@ -50,6 +50,8 @@ class RolesSeeder extends Seeder
         'appointments.cancel_unpaid',
         'patients.view',
         'payments.create',
+        'dental_labs.pay',
+        'expenses.manage',
     ];
 
     public function run(): void

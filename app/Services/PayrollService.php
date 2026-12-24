@@ -67,8 +67,10 @@ class PayrollService
         Carbon|string $occurredOn,
         User $by,
         ?string $notes = null,
+        bool $fromExpense = false,
     ): EmployeeAdjustment {
-        if (! $by->can('payroll.manage')) {
+        $canManageFromExpense = $fromExpense && $kind === AdjustmentKind::Advance && ($by->can('expenses.manage') || $by->roles()->exists());
+        if (! $by->can('payroll.manage') && ! $canManageFromExpense) {
             throw new AuthorizationException('ليس لديك صلاحية تسجيل السلف أو الجزاءات.');
         }
 
