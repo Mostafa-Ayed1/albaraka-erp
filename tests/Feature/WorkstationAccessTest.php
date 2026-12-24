@@ -2,7 +2,11 @@
 
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentType;
+use App\Enums\ExpenseCategory;
 use App\Enums\PaymentMethod;
+use App\Filament\Pages\ClinicRevenueReportPage;
+use App\Filament\Pages\DoctorFeesReportPage;
+use App\Filament\Pages\FinancialReportPage;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
 use App\Filament\Resources\Appointments\Pages\ViewAppointment;
@@ -11,6 +15,7 @@ use App\Filament\Resources\Workstations\Pages\CreateWorkstation;
 use App\Filament\Resources\Workstations\Pages\ListWorkstations;
 use App\Filament\Resources\Workstations\WorkstationResource;
 use App\Models\Doctor;
+use App\Models\Expense;
 use App\Models\Specialty;
 use App\Models\User;
 use App\Models\Workstation;
@@ -205,4 +210,154 @@ test('reception user restricted to a workstation only accesses and books its ass
 
     $this->actingAs($unrestrictedReception);
     expect(AppointmentResource::getEloquentQuery()->count())->toBe(3);
+});
+
+test('reports can be filtered per workstation individually or across the entire system', function (): void {
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(11, 0));
+
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $floor1User = User::factory()->create();
+    $floor1User->assignRole('reception');
+    $floor2User = User::factory()->create();
+    $floor2User->assignRole('reception');
+
+    $internal = Specialty::query()->create([
+        'name' => 'باطنة',
+        'slug' => 'internal-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $dental = Specialty::query()->create([
+        'name' => 'أسنان',
+        'slug' => 'dental-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+
+    $internalDoc = Doctor::query()->create([
+        'specialty_id' => $internal->id,
+        'name' => 'د. أحمد باطنة',
+        'slug' => 'doc-int-' . uniqid(),
+        'fee_piasters' => 20000,
+        'commission_percent' => 50,
+        'is_available' => true,
+    ]);
+    $dentalDoc = Doctor::query()->create([
+        'specialty_id' => $dental->id,
+        'name' => 'د. منى أسنان',
+        'slug' => 'doc-den-' . uniqid(),
+        'fee_piasters' => 30000,
+        'commission_percent' => 50,
+        'is_available' => true,
+    ]);
+
+    for ($d = 0; $d <= 6; $d++) {
+        $internalDoc->schedules()->create(['weekday' => $d, 'start_time' => '09:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+        $dentalDoc->schedules()->create(['weekday' => $d, 'start_time' => '09:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
+    }
+
+    $ws1 = Workstation::query()->create([
+        'name' => 'جهاز الدور الأول',
+        'floor' => 'الدور الأول',
+        'allow_lab' => true,
+        'allow_emergency' => false,
+        'is_active' => true,
+    ]);
+    $ws1->specialties()->sync([$internal->id]);
+    $ws1->users()->sync([$floor1User->id]);
+
+    $ws2 = Workstation::query()->create([
+        'name' => 'جهاز الدور الثاني',
+        'floor' => 'الدور الثاني',
+        'allow_lab' => false,
+        'allow_emergency' => false,
+        'is_active' => true,
+    ]);
+    $ws2->specialties()->sync([$dental->id]);
+    $ws2->users()->sync([$floor2User->id]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    app(BookingService::class)->createClinic(
+        $internalDoc,
+        $today,
+        null,
+        'مريض باطنة',
+        '01011111111',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $floor1User,
+    );
+
+    app(BookingService::class)->createClinic(
+        $dentalDoc,
+        $today,
+        null,
+        'مريض أسنان',
+        '01022222222',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $floor2User,
+    );
+
+    // Petty cash recorded by floor 2 staff
+    Expense::query()->create([
+        'category' => ExpenseCategory::PettyCash->value,
+        'title' => 'مناديل الدور الثاني',
+        'amount_piasters' => 5000,
+        'payment_method' => PaymentMethod::Cash->value,
+        'expense_date' => $today,
+        'recorded_by' => $floor2User->id,
+    ]);
+
+    $this->actingAs($owner);
+
+    // 1. FinancialReportPage: system-wide vs workstation 1 vs workstation 2
+    $finAll = Livewire::test(FinancialReportPage::class)
+        ->assertOk()
+        ->assertSee('كل السيستم (جميع الأجهزة)')
+        ->assertSee('جهاز الدور الأول')
+        ->assertSee('جهاز الدور الثاني');
+
+    expect($finAll->instance()->report['income']['collected_total_piasters'])->toBe(50000)
+        ->and($finAll->instance()->report['doctors']['total_doctor_share_piasters'])->toBe(25000)
+        ->and($finAll->instance()->report['expenses']['total_expenses_piasters'])->toBe(5000);
+
+    $finWs1 = Livewire::test(FinancialReportPage::class)
+        ->call('applyWorkstation', (string) $ws1->id);
+
+    expect($finWs1->instance()->report['income']['collected_total_piasters'])->toBe(20000)
+        ->and($finWs1->instance()->report['doctors']['total_doctor_share_piasters'])->toBe(10000)
+        ->and($finWs1->instance()->report['expenses']['total_expenses_piasters'])->toBe(0);
+
+    $finWs2 = Livewire::test(FinancialReportPage::class)
+        ->call('applyWorkstation', (string) $ws2->id);
+
+    expect($finWs2->instance()->report['income']['collected_total_piasters'])->toBe(30000)
+        ->and($finWs2->instance()->report['doctors']['total_doctor_share_piasters'])->toBe(15000)
+        ->and($finWs2->instance()->report['expenses']['total_expenses_piasters'])->toBe(5000);
+
+    // 2. ClinicRevenueReportPage: system-wide vs workstation 2
+    $revAll = Livewire::test(ClinicRevenueReportPage::class)->assertOk();
+    expect($revAll->instance()->totals['collected_piasters'])->toBe(50000)
+        ->and($revAll->instance()->items)->toHaveCount(2);
+
+    $revWs2 = Livewire::test(ClinicRevenueReportPage::class)
+        ->set('workstationId', (string) $ws2->id);
+    expect($revWs2->instance()->totals['collected_piasters'])->toBe(30000)
+        ->and($revWs2->instance()->items)->toHaveCount(1);
+
+    // 3. DoctorFeesReportPage: system-wide vs workstation 1
+    $feesAll = Livewire::test(DoctorFeesReportPage::class)->assertOk();
+    expect($feesAll->instance()->totalDuePiasters)->toBe(25000)
+        ->and($feesAll->instance()->rows)->toHaveCount(2);
+
+    $feesWs1 = Livewire::test(DoctorFeesReportPage::class)
+        ->set('workstationId', (string) $ws1->id);
+    expect($feesWs1->instance()->totalDuePiasters)->toBe(10000)
+        ->and($feesWs1->instance()->rows)->toHaveCount(1)
+        ->and($feesWs1->instance()->rows[0]['doctor_id'])->toBe($internalDoc->id);
 });

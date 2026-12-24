@@ -104,6 +104,19 @@
                                class="fi-input w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5" />
                     </label>
 
+                    @if($this->workstations->isNotEmpty())
+                        <label class="text-xs font-medium space-y-1">
+                            <span class="block text-gray-500">الجهاز / النطاق</span>
+                            <select wire:model.live="workstationId"
+                                    class="fi-input w-full rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5">
+                                <option value="">كل السيستم (جميع الأجهزة)</option>
+                                @foreach($this->workstations as $ws)
+                                    <option value="{{ $ws->id }}">{{ $ws->displayLabel() }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
+
                     <label class="text-xs font-medium space-y-1">
                         <span class="block text-gray-500">التخصص</span>
                         <select wire:model.live="specialtyId"
@@ -150,7 +163,7 @@
                     </label>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-end gap-3 pt-1">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid #e2e8f0;">
                     <x-filament::button size="sm" color="warning" wire:click="$refresh">
                         عرض
                     </x-filament::button>

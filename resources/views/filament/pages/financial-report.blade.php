@@ -233,6 +233,59 @@
             border-inline-end-color: rgba(255, 255, 255, 0.1);
             border-bottom-color: rgba(255, 255, 255, 0.08);
         }
+        .brk-filter-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .brk-filter-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .brk-filter-btn-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.65rem;
+        }
+        .brk-filter-dates {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 0.85rem;
+        }
+        .brk-filter-subgrid {
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+        }
+        .brk-filter-box {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.65rem;
+            padding: 0.85rem 1.05rem;
+            border-radius: 0.85rem;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+        }
+        .dark .brk-filter-box {
+            background-color: rgba(255, 255, 255, 0.03);
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        .brk-filter-box-label {
+            font-size: 0.8125rem;
+            font-weight: 700;
+            color: #334155;
+            padding-inline-end: 0.4rem;
+            white-space: nowrap;
+        }
+        .dark .brk-filter-box-label {
+            color: #cbd5e1;
+        }
         @media (max-width: 1024px) {
             .brk-cards-grid,
             .brk-charts-grid {
@@ -248,18 +301,18 @@
     </style>
 
     <div class="space-y-6">
-        {{-- Period & Shift Filter Bar --}}
+        {{-- Period, Shift & Workstation Filter Bar --}}
         <x-filament::section>
-            <div class="space-y-3">
-                <div class="flex flex-wrap items-end justify-between gap-4">
-                    <div class="flex flex-wrap items-center gap-2">
+            <div class="brk-filter-stack">
+                <div class="brk-filter-top">
+                    <div class="brk-filter-btn-group">
                         <x-filament::button size="sm" :color="$preset === 'today' ? 'primary' : 'gray'" wire:click="applyPreset('today')">اليوم</x-filament::button>
                         <x-filament::button size="sm" :color="$preset === 'week' ? 'primary' : 'gray'" wire:click="applyPreset('week')">هذا الأسبوع</x-filament::button>
                         <x-filament::button size="sm" :color="$preset === 'month' ? 'primary' : 'gray'" wire:click="applyPreset('month')">هذا الشهر</x-filament::button>
                         <x-filament::button size="sm" :color="$preset === 'last_month' ? 'primary' : 'gray'" wire:click="applyPreset('last_month')">الشهر الماضي</x-filament::button>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-3">
+                    <div class="brk-filter-dates">
                         <label class="text-xs font-medium space-y-1">
                             <span class="block text-gray-500">من تاريخ</span>
                             <input type="date" wire:model.live="fromDate" class="fi-input rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-900 text-sm px-3 py-1.5" />
@@ -271,16 +324,36 @@
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2 border-t border-gray-100 dark:border-gray-800 pt-3">
-                    <span class="text-xs font-semibold text-gray-500 ml-1">الشيفت (8 ساعات):</span>
-                    <x-filament::button size="xs" :color="$shift === 'all' ? 'primary' : 'gray'" wire:click="applyShift('all')">
-                        توتال اليوم / الكل (24 ساعة)
-                    </x-filament::button>
-                    @foreach(\App\Enums\WorkShift::cases() as $sCase)
-                        <x-filament::button size="xs" :color="$shift === $sCase->value ? 'primary' : 'gray'" wire:click="applyShift('{{ $sCase->value }}')">
-                            {{ $sCase->getLabel() }}
-                        </x-filament::button>
-                    @endforeach
+                <div class="brk-filter-subgrid">
+                    <div class="brk-filter-box">
+                        <span class="brk-filter-box-label">الشيفت (8 ساعات):</span>
+                        <div class="brk-filter-btn-group">
+                            <x-filament::button size="xs" :color="$shift === 'all' ? 'primary' : 'gray'" wire:click="applyShift('all')">
+                                توتال اليوم / الكل (24 ساعة)
+                            </x-filament::button>
+                            @foreach(\App\Enums\WorkShift::cases() as $sCase)
+                                <x-filament::button size="xs" :color="$shift === $sCase->value ? 'primary' : 'gray'" wire:click="applyShift('{{ $sCase->value }}')">
+                                    {{ $sCase->getLabel() }}
+                                </x-filament::button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    @if($this->workstations->isNotEmpty())
+                        <div class="brk-filter-box">
+                            <span class="brk-filter-box-label">الجهاز / النطاق:</span>
+                            <div class="brk-filter-btn-group">
+                                <x-filament::button size="xs" :color="$workstationId === 'all' ? 'primary' : 'gray'" wire:click="applyWorkstation('all')">
+                                    كل السيستم (جميع الأجهزة)
+                                </x-filament::button>
+                                @foreach($this->workstations as $ws)
+                                    <x-filament::button size="xs" :color="$workstationId === (string) $ws->id ? 'primary' : 'gray'" wire:click="applyWorkstation('{{ $ws->id }}')">
+                                        {{ $ws->displayLabel() }}
+                                    </x-filament::button>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
         </x-filament::section>

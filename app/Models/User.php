@@ -160,45 +160,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             return $query;
         }
 
-        $allowedIds = $this->allowedSpecialtyIds() ?? [];
-        $allowLab = $this->canBookLabOnWorkstations();
-        $allowEmergency = $this->canBookEmergencyOnWorkstations();
-
-        return $query->where(function (Builder $q) use ($allowedIds, $allowLab, $allowEmergency): void {
-            if (! empty($allowedIds)) {
-                $q->orWhere(function (Builder $clinicQ) use ($allowedIds): void {
-                    $clinicQ->whereIn('appointments.type', [AppointmentType::Clinic->value, AppointmentType::Prosthetic->value])
-                        ->whereHas('doctor', fn (Builder $dq) => $dq->whereIn('specialty_id', $allowedIds));
-                });
-            }
-
-            if ($allowLab) {
-                $q->orWhere(function (Builder $labQ) use ($allowedIds): void {
-                    $labQ->whereIn('appointments.type', [AppointmentType::Lab->value, AppointmentType::Home->value])
-                        ->where(function (Builder $sub) use ($allowedIds): void {
-                            $sub->whereNull('appointments.doctor_id');
-                            if (! empty($allowedIds)) {
-                                $sub->orWhereHas('doctor', fn (Builder $dq) => $dq->whereIn('specialty_id', $allowedIds));
-                            }
-                        });
-                });
-            }
-
-            if ($allowEmergency) {
-                $q->orWhere(function (Builder $emQ) use ($allowedIds): void {
-                    $emQ->where('appointments.type', AppointmentType::Emergency->value)
-                        ->where(function (Builder $sub) use ($allowedIds): void {
-                            $sub->whereNull('appointments.doctor_id');
-                            if (! empty($allowedIds)) {
-                                $sub->orWhereHas('doctor', fn (Builder $dq) => $dq->whereIn('specialty_id', $allowedIds));
-                            }
-                        });
-                });
-            }
-
-            if (empty($allowedIds) && ! $allowLab && ! $allowEmergency) {
-                $q->whereRaw('1 = 0');
-            }
-        });
+        return Workstation::applyAppointmentScope(
+            $query,
+            $this->allowedSpecialtyIds() ?? [],
+            $this->canBookLabOnWorkstations(),
+            $this->canBookEmergencyOnWorkstations(),
+        );
     }
 }

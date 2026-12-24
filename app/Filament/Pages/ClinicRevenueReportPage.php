@@ -7,6 +7,7 @@ use App\Enums\WorkShift;
 use App\Models\AppointmentItem;
 use App\Models\Doctor;
 use App\Models\Specialty;
+use App\Models\Workstation;
 use App\Support\Money;
 use App\Support\SlotFormatter;
 use BackedEnum;
@@ -44,6 +45,8 @@ class ClinicRevenueReportPage extends Page
 
     public string $shift = '';
 
+    public string $workstationId = '';
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('reports.view') ?? false;
@@ -65,6 +68,13 @@ class ClinicRevenueReportPage extends Page
         $this->specialtyId = '';
         $this->doctorId = '';
         $this->shift = '';
+        $this->workstationId = '';
+    }
+
+    public function updatedWorkstationId(): void
+    {
+        $this->specialtyId = '';
+        $this->doctorId = '';
     }
 
     public function selectShift(string $shift): void
@@ -72,15 +82,40 @@ class ClinicRevenueReportPage extends Page
         $this->shift = $shift;
     }
 
+    /**
+     * @return Collection<int, Workstation>
+     */
+    public function getWorkstationsProperty(): Collection
+    {
+        return Workstation::query()
+            ->orderByDesc('is_active')
+            ->orderBy('floor')
+            ->orderBy('name')
+            ->get();
+    }
+
     public function getSpecialtiesProperty(): Collection
     {
+        $ws = $this->resolvedWorkstation();
+        if ($ws !== null) {
+            return $ws->specialties()->orderBy('sort_order')->orderBy('name')->pluck('specialties.name', 'specialties.id');
+        }
+
         return Specialty::query()->orderBy('sort_order')->orderBy('name')->pluck('name', 'id');
     }
 
     public function getDoctorsProperty(): Collection
     {
+        $ws = $this->resolvedWorkstation();
+
         return Doctor::query()
             ->when($this->specialtyId !== '', fn (Builder $q) => $q->where('specialty_id', (int) $this->specialtyId))
+            ->when($this->specialtyId === '' && $ws !== null, function (Builder $q) use ($ws): void {
+                $ids = $ws->specialties->pluck('id')->all();
+                if (! empty($ids)) {
+                    $q->whereIn('specialty_id', $ids);
+                }
+            })
             ->orderBy('name')
             ->pluck('name', 'id');
     }
@@ -164,15 +199,29 @@ class ClinicRevenueReportPage extends Page
         return [$from, $to];
     }
 
+    private function resolvedWorkstation(): ?Workstation
+    {
+        if ($this->workstationId === '' || $this->workstationId === 'all') {
+            return null;
+        }
+
+        return Workstation::with('specialties')->find((int) $this->workstationId);
+    }
+
     private function baseItemsQuery(?WorkShift $shiftFilter): Builder
     {
         [$from, $to] = $this->resolvedDateRange();
+        $workstation = $this->resolvedWorkstation();
 
         return AppointmentItem::query()
             ->with(['appointment.doctor.specialty'])
-            ->whereHas('appointment', function (Builder $q) use ($from, $to, $shiftFilter): void {
+            ->whereHas('appointment', function (Builder $q) use ($from, $to, $shiftFilter, $workstation): void {
                 $q->where('status', '!=', AppointmentStatus::Cancelled->value)
                     ->whereBetween('appointment_date', [$from, $to]);
+
+                if ($workstation !== null) {
+                    $workstation->scopeAppointments($q);
+                }
 
                 if ($shiftFilter !== null) {
                     $q->whereBetween('slot_time', $shiftFilter->slotTimeBounds());

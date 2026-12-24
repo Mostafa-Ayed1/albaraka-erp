@@ -19,12 +19,14 @@ use App\Models\EmployeePayroll;
 use App\Models\Expense;
 use App\Models\Payment;
 use App\Models\StaffEarning;
+use App\Models\Workstation;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class FinancialReportService
 {
-    public function summarize(Carbon|string $from, Carbon|string $to, ?WorkShift $shift = null): array
+    public function summarize(Carbon|string $from, Carbon|string $to, ?WorkShift $shift = null, ?Workstation $workstation = null): array
     {
         $fromAt = ($from instanceof Carbon ? $from->copy() : Carbon::parse($from, 'Africa/Cairo'))
             ->setTimezone('Africa/Cairo')
@@ -38,9 +40,20 @@ class FinancialReportService
         $fromUtc = $fromAt->copy()->utc();
         $toUtc = $toAt->copy()->utc();
 
+        $wsSpecialtyIds = $workstation
+            ? $workstation->specialties()->pluck('specialties.id')->map(fn ($id): int => (int) $id)->all()
+            : [];
+        $wsUserIds = $workstation
+            ? $workstation->users()->pluck('users.id')->map(fn ($id): int => (int) $id)->all()
+            : [];
+
         // 1. Cash receipts & refunds in the period (Cash Basis)
         $payments = Payment::query()
             ->whereBetween('paid_at', [$fromUtc, $toUtc])
+            ->when($workstation !== null, fn (Builder $q) => $q->whereHas(
+                'appointment',
+                fn (Builder $aq) => $workstation->scopeAppointments($aq),
+            ))
             ->get(['appointment_id', 'kind', 'method', 'amount_piasters', 'paid_at']);
 
         $paidApptIdsInRange = $payments->pluck('appointment_id')->unique()->filter()->values()->all();
@@ -48,6 +61,10 @@ class FinancialReportService
         // First payment timestamp per paid appointment (determines when doctor/nurse earnings become earned under Decision 7: on payment)
         $firstPaidRows = Payment::query()
             ->where('kind', PaymentKind::Payment->value)
+            ->when($workstation !== null, fn (Builder $q) => $q->whereHas(
+                'appointment',
+                fn (Builder $aq) => $workstation->scopeAppointments($aq),
+            ))
             ->selectRaw('appointment_id, MIN(paid_at) as first_paid_at')
             ->groupBy('appointment_id')
             ->havingRaw('MIN(paid_at) BETWEEN ? AND ?', [$fromUtc, $toUtc])
@@ -61,6 +78,7 @@ class FinancialReportService
             ->leftJoin('doctors', 'doctors.id', '=', 'appointments.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
+            ->when($workstation !== null, fn (Builder $q) => $workstation->scopeAppointments($q))
             ->where(function ($q) use ($fromDate, $toDate, $paidApptIdsInRange, $earnedApptIds): void {
                 $q->whereBetween('appointments.appointment_date', [$fromDate, $toDate]);
                 $extraIds = array_values(array_unique(array_merge($paidApptIdsInRange, $earnedApptIds)));
@@ -85,11 +103,39 @@ class FinancialReportService
         $expenses = Expense::query()
             ->where('category', '!=', ExpenseCategory::EmployeeAdvance->value)
             ->whereBetween('expense_date', [$fromDate, $toDate])
+            ->when($workstation !== null, function (Builder $q) use ($workstation, $wsUserIds): void {
+                $q->where(function (Builder $sub) use ($workstation, $wsUserIds): void {
+                    $sub->whereHas('appointment', fn (Builder $aq) => $workstation->scopeAppointments($aq));
+                    if (! empty($wsUserIds)) {
+                        $sub->orWhere(function (Builder $manual) use ($wsUserIds): void {
+                            $manual->whereNull('appointment_id')->whereIn('recorded_by', $wsUserIds);
+                        });
+                    }
+                });
+            })
             ->get(['category', 'amount_piasters', 'expense_date', 'created_at']);
 
         $partnerTxs = DentalLabTransaction::query()
             ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
             ->whereBetween('dental_lab_transactions.occurred_at', [$fromUtc, $toUtc])
+            ->when($workstation !== null, function (Builder $q) use ($workstation, $wsSpecialtyIds, $wsUserIds): void {
+                $q->where(function (Builder $sub) use ($workstation, $wsSpecialtyIds, $wsUserIds): void {
+                    $sub->whereHas('appointment', fn (Builder $aq) => $workstation->scopeAppointments($aq));
+                    if (! empty($wsSpecialtyIds)) {
+                        $sub->orWhere(function (Builder $docSub) use ($wsSpecialtyIds): void {
+                            $docSub->whereNull('dental_lab_transactions.appointment_id')
+                                ->whereHas('doctor', fn (Builder $dq) => $dq->whereIn('specialty_id', $wsSpecialtyIds));
+                        });
+                    }
+                    if (! empty($wsUserIds)) {
+                        $sub->orWhere(function (Builder $userSub) use ($wsUserIds): void {
+                            $userSub->whereNull('dental_lab_transactions.appointment_id')
+                                ->whereNull('dental_lab_transactions.doctor_id')
+                                ->whereIn('dental_lab_transactions.recorded_by', $wsUserIds);
+                        });
+                    }
+                });
+            })
             ->get([
                 'dental_labs.id as lab_id',
                 'dental_labs.kind as partner_kind',
@@ -101,10 +147,32 @@ class FinancialReportService
         $salaryPays = EmployeePayroll::query()
             ->where('status', PayrollStatus::Paid->value)
             ->whereBetween('paid_at', [$fromUtc, $toUtc])
+            ->when($workstation !== null, function (Builder $q) use ($wsUserIds): void {
+                if (empty($wsUserIds)) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->where(function (Builder $sub) use ($wsUserIds): void {
+                    $sub->whereIn('paid_by', $wsUserIds)
+                        ->orWhereHas('employee', fn (Builder $eq) => $eq->whereIn('user_id', $wsUserIds));
+                });
+            })
             ->get(['net_salary_piasters', 'paid_at']);
 
         $adjustments = EmployeeAdjustment::query()
             ->whereBetween('occurred_on', [$fromDate, $toDate])
+            ->when($workstation !== null, function (Builder $q) use ($wsUserIds): void {
+                if (empty($wsUserIds)) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->where(function (Builder $sub) use ($wsUserIds): void {
+                    $sub->whereIn('recorded_by', $wsUserIds)
+                        ->orWhereHas('employee', fn (Builder $eq) => $eq->whereIn('user_id', $wsUserIds));
+                });
+            })
             ->get(['kind', 'amount_piasters', 'occurred_on', 'created_at']);
 
         // Nurse earnings earned when the associated appointment has paid_piasters > 0
@@ -454,6 +522,8 @@ class FinancialReportService
             'from_date' => $fromDate,
             'to_date' => $toDate,
             'shift' => $shift?->value ?? 'all',
+            'workstation_id' => $workstation?->id,
+            'workstation_label' => $workstation?->displayLabel() ?? 'كل السيستم (جميع الأجهزة)',
             'shifts' => [
                 'is_single_day' => $fromAt->isSameDay($toAt),
                 'items' => $shiftsData,

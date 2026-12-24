@@ -3,11 +3,13 @@
 namespace App\Filament\Pages;
 
 use App\Enums\WorkShift;
+use App\Models\Workstation;
 use App\Services\FinancialReportService;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Collection;
 use UnitEnum;
 
 class FinancialReportPage extends Page
@@ -31,6 +33,8 @@ class FinancialReportPage extends Page
     public string $toDate = '';
 
     public string $shift = 'all';
+
+    public string $workstationId = 'all';
 
     public static function canAccess(): bool
     {
@@ -82,6 +86,23 @@ class FinancialReportPage extends Page
         $this->shift = $shift;
     }
 
+    public function applyWorkstation(string $workstationId): void
+    {
+        $this->workstationId = $workstationId;
+    }
+
+    /**
+     * @return Collection<int, Workstation>
+     */
+    public function getWorkstationsProperty(): Collection
+    {
+        return Workstation::query()
+            ->orderByDesc('is_active')
+            ->orderBy('floor')
+            ->orderBy('name')
+            ->get();
+    }
+
     public function getReportProperty(): array
     {
         $today = Carbon::now('Africa/Cairo')->toDateString();
@@ -92,10 +113,15 @@ class FinancialReportPage extends Page
             [$from, $to] = [$to, $from];
         }
 
+        $workstation = ($this->workstationId !== '' && $this->workstationId !== 'all')
+            ? Workstation::with(['specialties', 'users'])->find((int) $this->workstationId)
+            : null;
+
         return app(FinancialReportService::class)->summarize(
             $from,
             $to,
             WorkShift::tryFromNullable($this->shift),
+            $workstation,
         );
     }
 }
