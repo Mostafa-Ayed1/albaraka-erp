@@ -346,6 +346,35 @@ test('AddNursingSpecialtySeeder creates nursing specialty and moves emergency st
         ]);
     }
 
+    Service::query()->create([
+        'code' => '42',
+        'specialty_id' => $emergency->id,
+        'name' => 'تعليق محلول حديد (تمريض)',
+        'price_piasters' => 26000,
+        'is_active' => true,
+    ]);
+    Service::query()->create([
+        'code' => '40',
+        'specialty_id' => $emergency->id,
+        'name' => 'تعليق محلول عادي (تمريض)',
+        'price_piasters' => 10000,
+        'is_active' => true,
+    ]);
+    Service::query()->create([
+        'code' => '30',
+        'specialty_id' => $emergency->id,
+        'name' => 'غيار صغير (تمريض)',
+        'price_piasters' => 5000,
+        'is_active' => true,
+    ]);
+    Service::query()->create([
+        'code' => '41',
+        'specialty_id' => $emergency->id,
+        'name' => 'تعليق محلول حديد (دكتور)',
+        'price_piasters' => 26000,
+        'is_active' => true,
+    ]);
+
     app(\Database\Seeders\AddNursingSpecialtySeeder::class)->run();
 
     $nursing = Specialty::query()->where('name', 'التمريض')->firstOrFail();
@@ -355,5 +384,14 @@ test('AddNursingSpecialtySeeder creates nursing specialty and moves emergency st
         ->and(Doctor::query()->where('specialty_id', $emergency->id)->orderBy('name')->pluck('name')->all())
         ->toEqualCanonicalizing(['السيد لاشين (الطوارئ)', 'محمد فهمي', 'محمود فهمي'])
         ->and(Doctor::query()->where('specialty_id', $nursing->id)->orderBy('name')->pluck('name')->all())
-        ->toEqualCanonicalizing(['ابتسام', 'ايات']);
+        ->toEqualCanonicalizing(['ابتسام', 'ايات'])
+        ->and(Service::query()->where('specialty_id', $nursing->id)->pluck('price_piasters', 'name')->all())
+        ->toEqualCanonicalizing([
+            'حقنة' => 2000,
+            'كلونه' => 5000,
+            'تعليق محلول عادي (تمريض)' => 10000,
+            'تعليق محلول حديد (تمريض)' => 30000,
+            'غيار صغير (تمريض)' => 5000,
+        ])
+        ->and(Service::query()->where('code', '41')->firstOrFail()->specialty_id)->toBe($emergency->id);
 });

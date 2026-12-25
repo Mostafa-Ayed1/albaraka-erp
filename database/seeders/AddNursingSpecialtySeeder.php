@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Enums\ServiceType;
 use App\Models\Doctor;
+use App\Models\Service;
 use App\Models\Specialty;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +66,80 @@ class AddNursingSpecialtySeeder extends Seeder
                         'specialty_id' => $nursing->id,
                         'updated_at' => now(),
                     ]);
+            }
+
+            // Move any service whose name contains "تمريض" to the Nursing specialty
+            Service::withTrashed()
+                ->where('name', 'like', '%تمريض%')
+                ->update([
+                    'specialty_id' => $nursing->id,
+                    'is_general' => false,
+                    'is_active' => true,
+                    'deleted_at' => null,
+                    'updated_at' => now(),
+                ]);
+
+            // Ensure required Nursing services & exact prices (in piasters)
+            $nursingCatalog = [
+                [
+                    'match_names' => ['حقنة'],
+                    'name' => 'حقنة',
+                    'price_piasters' => 2000,
+                    'code' => 'NUR-INJ',
+                ],
+                [
+                    'match_names' => ['كلونه', 'كلونة', 'كانيولا'],
+                    'name' => 'كلونه',
+                    'price_piasters' => 5000,
+                    'code' => 'NUR-CAN',
+                ],
+                [
+                    'match_names' => ['تعليق محلول عادي (تمريض)', 'محلول عادي'],
+                    'name' => 'تعليق محلول عادي (تمريض)',
+                    'price_piasters' => 10000,
+                    'code' => '40',
+                ],
+                [
+                    'match_names' => ['تعليق محلول حديد (تمريض)', 'محلول حديد'],
+                    'name' => 'تعليق محلول حديد (تمريض)',
+                    'price_piasters' => 30000,
+                    'code' => '42',
+                ],
+            ];
+
+            foreach ($nursingCatalog as $item) {
+                $existing = Service::withTrashed()
+                    ->where('specialty_id', $nursing->id)
+                    ->where(function ($q) use ($item): void {
+                        $q->where('code', $item['code']);
+                        foreach ($item['match_names'] as $candidate) {
+                            $q->orWhere('name', $candidate);
+                        }
+                    })
+                    ->first();
+
+                if ($existing) {
+                    if ($existing->trashed()) {
+                        $existing->restore();
+                    }
+
+                    $existing->forceFill([
+                        'specialty_id' => $nursing->id,
+                        'price_piasters' => $item['price_piasters'],
+                        'is_general' => false,
+                        'is_active' => true,
+                    ])->save();
+                } else {
+                    Service::query()->create([
+                        'code' => $item['code'],
+                        'type' => ServiceType::Clinic->value,
+                        'specialty_id' => $nursing->id,
+                        'name' => $item['name'],
+                        'price_piasters' => $item['price_piasters'],
+                        'is_general' => false,
+                        'is_active' => true,
+                    ]);
+                }
             }
         });
     }
