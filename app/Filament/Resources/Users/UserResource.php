@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users;
 
+use App\Enums\WorkShift;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
@@ -60,6 +61,11 @@ class UserResource extends Resource
                             ->multiple()
                             ->preload()
                             ->required(),
+                        Select::make('work_shift')
+                            ->label('الشيفت المسؤول عنه')
+                            ->options(WorkShift::class)
+                            ->placeholder('كل الشيفتات (غير مقيد بشيفت)')
+                            ->helperText('عند التحديد تظهر لهذا الحساب في الصفحة الرئيسية إحصائيات الشيفت الخاص به فقط (حسابات owner ترى اليوم بالكامل).'),
                         Select::make('workstations')
                             ->label('الأجهزة المصرح له بها')
                             ->relationship('workstations', 'name')
@@ -79,6 +85,7 @@ class UserResource extends Resource
                 TextColumn::make('name')->label('الاسم')->searchable(),
                 TextColumn::make('email')->label('البريد الإلكتروني')->searchable(),
                 TextColumn::make('roles.name')->label('الدور')->badge(),
+                TextColumn::make('work_shift')->label('الشيفت')->badge()->color('warning')->placeholder('كل الشيفتات'),
                 TextColumn::make('workstations.name')->label('الأجهزة')->badge()->color('info')->placeholder('كل الأجهزة'),
                 TextColumn::make('created_at')->label('تاريخ الإنشاء')->date('Y-m-d'),
             ])

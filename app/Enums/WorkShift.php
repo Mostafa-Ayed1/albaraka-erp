@@ -94,4 +94,20 @@ enum WorkShift: string implements HasLabel
 
         return self::tryFrom($value);
     }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon} [inclusiveStartUtc, exclusiveEndUtc]
+     */
+    public function cairoRangeForDate(Carbon|string $date): array
+    {
+        $day = ($date instanceof Carbon ? $date->copy() : Carbon::parse($date, 'Africa/Cairo'))
+            ->setTimezone('Africa/Cairo')
+            ->startOfDay();
+
+        return match ($this) {
+            self::Morning => [$day->copy()->setTime(8, 0, 0)->utc(), $day->copy()->setTime(16, 0, 0)->utc()],
+            self::Evening => [$day->copy()->setTime(16, 0, 0)->utc(), $day->copy()->addDay()->setTime(0, 0, 0)->utc()],
+            self::Night => [$day->copy()->setTime(0, 0, 0)->utc(), $day->copy()->setTime(8, 0, 0)->utc()],
+        };
+    }
 }
