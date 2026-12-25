@@ -2,9 +2,12 @@
 
 namespace App\Filament\Resources\Specialties\Schemas;
 
+use App\Support\Money;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 
 class SpecialtyForm
@@ -29,7 +32,33 @@ class SpecialtyForm
                     ->maxValue(100)
                     ->suffix('%')
                     ->placeholder('0')
-                    ->helperText('تُحسب نسبة كل أطباء هذا التخصص بناءً على هذه النسبة (مثلاً: 50 لعيادات الأسنان والطوارئ).'),
+                    ->live()
+                    ->disabled(fn (Get $get): bool => filled($get('fixed_doctor_fee_piasters')) && (float) $get('fixed_doctor_fee_piasters') > 0)
+                    ->dehydrateStateUsing(function (mixed $state, Get $get): ?int {
+                        if (filled($get('fixed_doctor_fee_piasters')) && (float) $get('fixed_doctor_fee_piasters') > 0) {
+                            return null;
+                        }
+
+                        return filled($state) ? (int) $state : null;
+                    })
+                    ->helperText('تُحسب نسبة أطباء التخصص بناءً على هذه النسبة ما لم يُحدَّد مبلغ ثابت لكل حالة.'),
+                TextInput::make('fixed_doctor_fee_piasters')
+                    ->label('أو قيمة ثابتة لكل كشف / حالة (ج.م)')
+                    ->numeric()
+                    ->nullable()
+                    ->minValue(0)
+                    ->step(0.5)
+                    ->suffix('ج.م')
+                    ->placeholder('اتركه فارغاً لاستخدام النسبة %')
+                    ->live()
+                    ->afterStateUpdated(function (Set $set, mixed $state): void {
+                        if (filled($state) && (float) $state > 0) {
+                            $set('default_commission_percent', null);
+                        }
+                    })
+                    ->formatStateUsing(fn (?int $state): ?string => ($state !== null && $state > 0) ? Money::toEgpInput($state) : null)
+                    ->dehydrateStateUsing(fn (mixed $state): ?int => (filled($state) && (float) $state > 0) ? Money::toPiasters($state) : null)
+                    ->helperText('مثال: 5 لتخصص التمريض — يحصل الممارس على هذا المبلغ الثابت عن كل حالة بدلاً من النسبة.'),
                 Toggle::make('is_active')
                     ->label('مفعل')
                     ->default(true)

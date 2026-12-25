@@ -331,18 +331,25 @@ class CreateAppointment extends CreateRecord
                                 $total = $this->calculateTotalPiasters($get);
                                 $supplies = min($total, max(0, Money::toPiasters($get('supplies_cost_egp') ?? 0)));
                                 $docId = $get('doctor_id');
-                                $docPercent = $docId ? Doctor::query()->with('specialty')->find($docId)?->effectiveCommissionPercent() : null;
+                                $doc = $docId ? Doctor::query()->with('specialty')->find($docId) : null;
+                                $docPercent = $doc?->effectiveCommissionPercent();
+                                $docFixed = $doc?->effectiveFixedFeePiasters();
                                 $split = app(CommissionCalculator::class)->calculateEmergency(
                                     $total,
                                     $supplies,
                                     0,
-                                    filled($docId),
+                                    $doc !== null,
                                     $docPercent,
+                                    $docFixed,
                                 );
+
+                                $docLabel = $docFixed !== null
+                                    ? 'الممارس (ثابت ' . Money::format($docFixed) . ')'
+                                    : 'الطبيب (' . ($split['percent'] ?? 0) . '%)';
 
                                 return new HtmlString(
                                     'الصافي: <strong>' . e(Money::format($split['net'])) . '</strong> · '
-                                    . 'الطبيب (' . ($split['percent'] ?? 0) . '%): <strong>' . e(Money::format($split['doctor'])) . '</strong> · '
+                                    . $docLabel . ': <strong>' . e(Money::format($split['doctor'])) . '</strong> · '
                                     . 'المركز: <strong>' . e(Money::format($split['center'])) . '</strong>'
                                 );
                             })

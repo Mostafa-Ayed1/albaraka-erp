@@ -47,6 +47,7 @@ class CommissionCalculator
         int $nurseFeePiasters,
         bool $hasDoctor,
         ?int $doctorPercent = null,
+        ?int $fixedDoctorFeePiasters = null,
     ): array {
         $net = max(0, $totalPricePiasters - $suppliesCostPiasters - $nurseFeePiasters);
 
@@ -55,6 +56,17 @@ class CommissionCalculator
                 'net' => $net,
                 'doctor' => 0,
                 'center' => $net,
+                'percent' => null,
+            ];
+        }
+
+        if ($fixedDoctorFeePiasters !== null && $fixedDoctorFeePiasters > 0) {
+            $doctorShare = min($net, $fixedDoctorFeePiasters);
+
+            return [
+                'net' => $net,
+                'doctor' => $doctorShare,
+                'center' => max(0, $net - $doctorShare),
                 'percent' => null,
             ];
         }

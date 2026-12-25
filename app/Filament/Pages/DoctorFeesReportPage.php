@@ -240,6 +240,7 @@ class DoctorFeesReportPage extends Page
                 doctors.commission_percent as doc_commission_percent,
                 specialties.name as specialty_name,
                 specialties.default_commission_percent as specialty_commission_percent,
+                specialties.fixed_doctor_fee_piasters as specialty_fixed_fee_piasters,
                 COALESCE(SUM(appointments.total_piasters), 0) as gross_piasters,
                 COALESCE(SUM(appointments.prosthetic_cost_piasters + appointments.supplies_cost_piasters + appointments.nurse_fee_piasters), 0) as lab_deduction_piasters,
                 COALESCE(SUM(appointments.doctor_share_piasters), 0) as due_piasters'
@@ -249,7 +250,8 @@ class DoctorFeesReportPage extends Page
                 'doctors.name',
                 'doctors.commission_percent',
                 'specialties.name',
-                'specialties.default_commission_percent'
+                'specialties.default_commission_percent',
+                'specialties.fixed_doctor_fee_piasters'
             )
             ->orderByDesc('due_piasters')
             ->get()
@@ -258,10 +260,16 @@ class DoctorFeesReportPage extends Page
                 $deduction = (int) $row->lab_deduction_piasters;
                 $net = max(0, $gross - $deduction);
                 $due = (int) $row->due_piasters;
+                $fixedFee = $row->specialty_fixed_fee_piasters !== null ? (int) $row->specialty_fixed_fee_piasters : null;
                 $configuredPct = $row->specialty_commission_percent ?? $row->doc_commission_percent;
-                $pct = $configuredPct !== null
-                    ? number_format((float) $configuredPct, 2) . '%'
-                    : ($net > 0 ? number_format(($due / $net) * 100, 2) . '%' : '0.00%');
+
+                if ($fixedFee !== null && $fixedFee > 0) {
+                    $pct = 'ثابت ' . Money::format($fixedFee) . ' / حالة';
+                } else {
+                    $pct = $configuredPct !== null
+                        ? number_format((float) $configuredPct, 2) . '%'
+                        : ($net > 0 ? number_format(($due / $net) * 100, 2) . '%' : '0.00%');
+                }
 
                 return [
                     'doctor_id' => (int) $row->doctor_id,

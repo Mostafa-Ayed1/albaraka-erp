@@ -21,6 +21,7 @@ class Specialty extends Model
         'description',
         'fee_range_label',
         'default_commission_percent',
+        'fixed_doctor_fee_piasters',
         'is_active',
         'sort_order',
     ];
@@ -108,6 +109,8 @@ class Specialty extends Model
             'surg' => 'surgical',
             'علاج طبيعي' => 'physical_therapy',
             'physio' => 'physical_therapy',
+            'تمريض' => 'medical_services',
+            'nursing' => 'medical_services',
             'خدمات' => 'medical_services',
             'تغذية' => 'nutrition',
             'باطنة' => 'stethoscope',
@@ -128,6 +131,7 @@ class Specialty extends Model
     {
         return [
             'default_commission_percent' => 'integer',
+            'fixed_doctor_fee_piasters' => 'integer',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];

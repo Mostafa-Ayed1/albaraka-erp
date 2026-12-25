@@ -104,8 +104,21 @@ class Doctor extends Model
         return Money::format($this->fee_piasters);
     }
 
+    public function effectiveFixedFeePiasters(): ?int
+    {
+        $this->loadMissing('specialty');
+
+        $fixed = $this->specialty?->fixed_doctor_fee_piasters;
+
+        return ($fixed !== null && $fixed > 0) ? (int) $fixed : null;
+    }
+
     public function effectiveCommissionPercent(): ?int
     {
+        if ($this->effectiveFixedFeePiasters() !== null) {
+            return null;
+        }
+
         $this->loadMissing('specialty');
 
         return $this->specialty?->default_commission_percent ?? $this->commission_percent;

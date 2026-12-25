@@ -232,3 +232,128 @@ test('emergency booking form hides nurse fee fields because nurses use practitio
         ->assertFormFieldIsHidden('nurse_id')
         ->assertFormFieldIsHidden('nurse_fee_egp');
 });
+
+test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage and displays cleanly in DoctorFeesReportPage', function (): void {
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
+
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    Livewire::test(\App\Filament\Resources\Specialties\Pages\CreateSpecialty::class)
+        ->fillForm([
+            'name' => 'التمريض',
+            'fixed_doctor_fee_piasters' => '5',
+            'is_active' => true,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $nursing = Specialty::query()->where('name', 'التمريض')->firstOrFail();
+    expect($nursing->fixed_doctor_fee_piasters)->toBe(500)
+        ->and($nursing->default_commission_percent)->toBeNull()
+        ->and($nursing->icon)->toBe('medical_services');
+
+    $nursePractitioner = Doctor::query()->create([
+        'specialty_id' => $nursing->id,
+        'name' => 'م. ابتسام',
+        'slug' => 'ebtesam-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
+    $svcSmall = Service::query()->create([
+        'specialty_id' => $nursing->id,
+        'name' => 'غيار صغير (تمريض)',
+        'price_piasters' => 5000, // 50 EGP
+        'is_active' => true,
+    ]);
+    $svcLarge = Service::query()->create([
+        'specialty_id' => $nursing->id,
+        'name' => 'تعليق محلول (تمريض)',
+        'price_piasters' => 12000, // 120 EGP
+        'is_active' => true,
+    ]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    // Case 1 via Clinic flow: 50 EGP -> 5 EGP nurse / 45 EGP center
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $nursing->id,
+            'doctor_id' => $nursePractitioner->id,
+            'appointment_date' => $today,
+            'service_lines' => [['service_id' => $svcSmall->id, 'quantity' => 1]],
+            'patient_name' => 'مريض 1',
+            'patient_phone' => '01011112222',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    // Case 2 via Emergency flow with supplies: 120 EGP - 20 EGP supplies = 100 EGP net -> 5 EGP nurse / 95 EGP center
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Emergency->value,
+            'specialty_id' => $nursing->id,
+            'doctor_id' => $nursePractitioner->id,
+            'appointment_date' => $today,
+            'service_lines' => [['service_id' => $svcLarge->id, 'quantity' => 1]],
+            'supplies_cost_egp' => '20',
+            'patient_name' => 'مريض 2',
+            'patient_phone' => '01033334444',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $appts = Appointment::query()->orderBy('id')->get();
+    expect($appts)->toHaveCount(2)
+        ->and($appts[0]->doctor_share_piasters)->toBe(500)
+        ->and($appts[0]->center_share_piasters)->toBe(4500)
+        ->and($appts[0]->doctor_commission_percent)->toBeNull()
+        ->and($appts[1]->doctor_share_piasters)->toBe(500)
+        ->and($appts[1]->center_share_piasters)->toBe(9500)
+        ->and($appts[1]->doctor_commission_percent)->toBeNull();
+
+    // Report displays fixed fee label and total due of 10.00 EGP (2 cases * 5 EGP)
+    Livewire::test(\App\Filament\Pages\DoctorFeesReportPage::class)
+        ->assertOk()
+        ->assertSee('م. ابتسام')
+        ->assertSee('التمريض')
+        ->assertSee('ثابت 5 ج.م / حالة')
+        ->assertSee('10.00');
+});
+
+test('AddNursingSpecialtySeeder creates nursing specialty and moves emergency staff except kept doctors', function (): void {
+    $emergency = Specialty::query()->create([
+        'name' => 'الطوارئ',
+        'slug' => 'emergency',
+        'default_commission_percent' => 45,
+        'is_active' => true,
+    ]);
+
+    foreach (['السيد لاشين (الطوارئ)', 'محمد فهمي', 'محمود فهمي', 'ابتسام', 'ايات'] as $name) {
+        Doctor::query()->create([
+            'specialty_id' => $emergency->id,
+            'name' => $name,
+            'slug' => 'doc-' . uniqid(),
+            'fee_piasters' => 0,
+            'is_available' => true,
+        ]);
+    }
+
+    app(\Database\Seeders\AddNursingSpecialtySeeder::class)->run();
+
+    $nursing = Specialty::query()->where('name', 'التمريض')->firstOrFail();
+
+    expect($nursing->fixed_doctor_fee_piasters)->toBe(500)
+        ->and($nursing->default_commission_percent)->toBeNull()
+        ->and(Doctor::query()->where('specialty_id', $emergency->id)->orderBy('name')->pluck('name')->all())
+        ->toEqualCanonicalizing(['السيد لاشين (الطوارئ)', 'محمد فهمي', 'محمود فهمي'])
+        ->and(Doctor::query()->where('specialty_id', $nursing->id)->orderBy('name')->pluck('name')->all())
+        ->toEqualCanonicalizing(['ابتسام', 'ايات']);
+});

@@ -427,8 +427,9 @@ class DentalLabService
                 $nurseFeePiasters,
                 $locked->doctor_id !== null,
                 $locked->doctor?->effectiveCommissionPercent(),
+                $locked->doctor?->effectiveFixedFeePiasters(),
             );
-            $hasDoctor = $emSplit['percent'] !== null;
+            $hasDoctor = $locked->doctor_id !== null;
             $doctorShare = $emSplit['doctor'];
             $centerShare = $emSplit['center'];
 

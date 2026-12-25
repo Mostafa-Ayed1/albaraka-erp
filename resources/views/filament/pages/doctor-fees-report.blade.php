@@ -211,7 +211,7 @@
                                 <td class="font-bold" style="color: #2563EB;" dir="ltr">{{ $fmtDec($row['gross_piasters']) }}</td>
                                 <td class="font-bold" style="color: #E11D48;" dir="ltr">{{ $fmtDec($row['lab_deduction_piasters']) }}</td>
                                 <td class="font-bold" style="color: #059669;" dir="ltr">{{ $fmtDec($row['net_piasters']) }}</td>
-                                <td class="font-medium" dir="ltr">{{ $row['effective_percent'] }}</td>
+                                <td class="font-medium" dir="{{ str_contains($row['effective_percent'], '%') ? 'ltr' : 'rtl' }}">{{ $row['effective_percent'] }}</td>
                                 <td class="font-extrabold" style="color: #D97706;" dir="ltr">{{ $fmtDec($row['due_piasters']) }}</td>
                             </tr>
                         @empty

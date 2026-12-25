@@ -127,19 +127,29 @@ class BookingService
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
                 $commissionPercent = 0;
+                $fixedFeePiasters = $lockedDoctor?->effectiveFixedFeePiasters();
                 $effectiveSpecialty = $lockedDoctor?->specialty ?? $specialty;
-                if ($lockedDoctor !== null) {
-                    $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
-                    if ($commissionPercent === null && $effectiveSpecialty && (
-                        $effectiveSpecialty->slug === 'emergency'
-                        || str_contains($effectiveSpecialty->name, 'طوارئ')
-                    )) {
-                        $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
-                    }
-                    $commissionPercent ??= 0;
-                }
 
-                $split = $this->calculator->split($subtotal, $commissionPercent);
+                if ($lockedDoctor !== null && $fixedFeePiasters !== null) {
+                    $doctorShare = min($subtotal, $fixedFeePiasters);
+                    $split = [
+                        'doctor' => $doctorShare,
+                        'center' => max(0, $subtotal - $doctorShare),
+                    ];
+                } else {
+                    if ($lockedDoctor !== null) {
+                        $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
+                        if ($commissionPercent === null && $effectiveSpecialty && (
+                            $effectiveSpecialty->slug === 'emergency'
+                            || str_contains($effectiveSpecialty->name, 'طوارئ')
+                        )) {
+                            $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
+                        }
+                        $commissionPercent ??= 0;
+                    }
+
+                    $split = $this->calculator->split($subtotal, $commissionPercent);
+                }
 
                 $appointment = Appointment::query()->create([
                     'booking_code' => $this->generateUniqueBookingCode(),
@@ -496,6 +506,7 @@ class BookingService
                 $nurseFeePiasters,
                 $lockedDoctor !== null,
                 $lockedDoctor?->effectiveCommissionPercent(),
+                $lockedDoctor?->effectiveFixedFeePiasters(),
             );
 
             $isWalkin = $source === AppointmentSource::Walkin;

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Specialties\Tables;
 
+use App\Models\Specialty;
+use App\Support\Money;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -30,10 +32,12 @@ class SpecialtiesTable
                     ->counts('doctors')
                     ->sortable(),
                 TextColumn::make('default_commission_percent')
-                    ->label('نسبة الطبيب')
-                    ->formatStateUsing(fn (?int $state): string => ($state ?? 0) . '%')
+                    ->label('نسبة / أجر الحالة')
+                    ->state(fn (Specialty $record): string => $record->fixed_doctor_fee_piasters > 0
+                        ? 'ثابت ' . Money::format($record->fixed_doctor_fee_piasters) . ' / حالة'
+                        : (($record->default_commission_percent ?? 0) . '%'))
                     ->badge()
-                    ->color('info')
+                    ->color(fn (Specialty $record): string => $record->fixed_doctor_fee_piasters > 0 ? 'success' : 'info')
                     ->sortable(),
                 IconColumn::make('is_active')
                     ->label('مفعل')
