@@ -148,6 +148,11 @@ class Specialty extends Model
         return $this->hasMany(Doctor::class)->where('is_available', true);
     }
 
+    public function services(): HasMany
+    {
+        return $this->hasMany(Service::class);
+    }
+
     public function workstations(): BelongsToMany
     {
         return $this->belongsToMany(Workstation::class, 'specialty_workstation')->withTimestamps();

@@ -315,7 +315,7 @@ class PublicBookingForm extends Component
 
     public function getServicesProperty(): Collection
     {
-        return Service::query()->where('is_active', true)->orderByDesc('is_featured')->orderBy('id')->get();
+        return Service::query()->publicCatalog()->orderByDesc('is_featured')->orderBy('id')->get();
     }
 
     public function getLabTotalFormattedProperty(): string

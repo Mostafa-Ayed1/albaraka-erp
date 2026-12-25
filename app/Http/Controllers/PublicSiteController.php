@@ -34,7 +34,7 @@ class PublicSiteController extends Controller
             ->get();
 
         $services = Service::query()
-            ->where('is_active', true)
+            ->publicCatalog()
             ->orderByDesc('is_featured')
             ->orderBy('id')
             ->get();

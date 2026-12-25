@@ -38,9 +38,10 @@ class DoctorsTable
                     ->label('التخصص')
                     ->sortable(),
                 TextColumn::make('fee_piasters')
-                    ->label('سعر الكشف')
+                    ->label('سعر الكشف الافتراضي')
                     ->formatStateUsing(fn (int $state): string => Money::format($state))
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('schedule_summary')
                     ->label('المواعيد')
                     ->getStateUsing(fn (Doctor $record): string => $record->scheduleText())

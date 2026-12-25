@@ -484,39 +484,24 @@ class SettlementActions
                             },
                         ]),
 
-                    Select::make('nurse_id')
-                        ->label('الممرضة (اختياري)')
-                        ->options(fn (): array => Employee::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
-                        ->searchable()
-                        ->preload()
-                        ->default($record->nurse_id)
-                        ->required(fn (Get $get): bool => Money::toPiasters($get('nurse_fee_egp') ?? 0) > 0)
-                        ->live(),
-
-                    Select::make('nurse_fee_egp')
-                        ->label('أجر الممرضة المخصوم أولاً (ج.م)')
-                        ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->nurse_fee_piasters))
-                        ->searchable()
-                        ->optionsLimit(1500)
-                        ->default(Money::toEgpInput($record->nurse_fee_piasters))
-                        ->live(),
-
                     Placeholder::make('emergency_split_preview')
-                        ->label('ملخص التوزيع (50% دكتور / 50% مركز)')
+                        ->label('ملخص التوزيع (حسب نسبة الطبيب / المركز)')
                         ->content(function (Get $get): HtmlString {
                             $total = Money::toPiasters($get('invoice_total_egp'));
                             $supplies = min($total, max(0, Money::toPiasters($get('supplies_cost_egp'))));
-                            $nurseFee = min(max(0, $total - $supplies), max(0, Money::toPiasters($get('nurse_fee_egp') ?? 0)));
+                            $docId = $get('doctor_id');
+                            $docPercent = $docId ? Doctor::query()->with('specialty')->find($docId)?->effectiveCommissionPercent() : null;
                             $split = app(CommissionCalculator::class)->calculateEmergency(
                                 $total,
                                 $supplies,
-                                $nurseFee,
-                                filled($get('doctor_id')),
+                                0,
+                                filled($docId),
+                                $docPercent,
                             );
 
                             return new HtmlString(
-                                'الصافي بعد المستلزمات والتمريض: <strong>' . e(Money::format($split['net'])) . '</strong> · '
-                                . 'نصيب الطبيب (50%): <strong>' . e(Money::format($split['doctor'])) . '</strong> · '
+                                'الصافي بعد المستلزمات: <strong>' . e(Money::format($split['net'])) . '</strong> · '
+                                . 'نصيب الطبيب (' . ($split['percent'] ?? 0) . '%): <strong>' . e(Money::format($split['doctor'])) . '</strong> · '
                                 . 'نصيب المركز: <strong>' . e(Money::format($split['center'])) . '</strong>'
                             );
                         }),
@@ -526,9 +511,6 @@ class SettlementActions
                 $doctor = filled($data['doctor_id'] ?? null)
                     ? Doctor::query()->find($data['doctor_id'])
                     : null;
-                $nurse = filled($data['nurse_id'] ?? null)
-                    ? Employee::query()->find($data['nurse_id'])
-                    : null;
 
                 try {
                     app(DentalLabService::class)->applyEmergencySettlement(
@@ -537,8 +519,8 @@ class SettlementActions
                         Money::toPiasters($data['supplies_cost_egp'] ?? 0),
                         $doctor,
                         auth()->user(),
-                        $nurse,
-                        Money::toPiasters($data['nurse_fee_egp'] ?? 0),
+                        null,
+                        0,
                     );
                 } catch (ValidationException $e) {
                     Notification::make()

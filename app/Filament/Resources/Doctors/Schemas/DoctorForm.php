@@ -41,13 +41,6 @@ class DoctorForm
                             ->preload()
                             ->live()
                             ->helperText('تُحسب نسبة الطبيب تلقائياً حسب نسبة التخصص المختار.')
-                            ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
-                                if (self::isEmergencySpecialty($state)) {
-                                    $set('fee_piasters', '0');
-                                } elseif ($get('fee_piasters') === '0') {
-                                    $set('fee_piasters', null);
-                                }
-                            })
                             ->required(),
                         TextInput::make('name')
                             ->label('اسم الطبيب')
@@ -58,15 +51,16 @@ class DoctorForm
                             ->nullable()
                             ->maxLength(160),
                         Select::make('fee_piasters')
-                            ->label('سعر الكشف (ج.م)')
-                            ->options(fn (Get $get, ?Doctor $record): array => Money::egpSelectOptions(
-                                allowZero: self::isEmergencySpecialty($get('specialty_id')),
+                            ->label('سعر الكشف الافتراضي (اختياري — ج.م)')
+                            ->options(fn (?Doctor $record): array => Money::egpSelectOptions(
+                                allowZero: true,
                                 extraPiasters: $record?->fee_piasters,
                             ))
                             ->searchable()
                             ->optionsLimit(1500)
-                            ->required(fn (Get $get): bool => ! self::isEmergencySpecialty($get('specialty_id')))
-                            ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
+                            ->default('0')
+                            ->helperText('اختياري: تُحدد الأسعار الآن من قسم الخدمات.')
+                            ->formatStateUsing(fn (?int $state): string => $state !== null ? Money::toEgpInput($state) : '0')
                             ->dehydrateStateUsing(fn (mixed $state): int => filled($state) ? Money::toPiasters($state) : 0),
                         Toggle::make('is_available')
                             ->label('متاح للحجز')

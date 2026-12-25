@@ -309,18 +309,27 @@ test('standalone prosthetic appointment can be booked without consultation fee v
     $this->actingAs($owner);
 
     $doctor = makeDentalDoctor(25000);
+    $prostheticService = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $doctor->specialty_id,
+        'name' => 'طربوش زيركون منفرد',
+        'price_piasters' => 300000,
+        'is_active' => true,
+    ]);
     $lab = DentalLab::query()->create(['kind' => PartnerKind::Prosthetic, 'name' => 'معمل النخبة', 'is_active' => true]);
     $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
             'type' => AppointmentType::Prosthetic->value,
+            'specialty_id' => $doctor->specialty_id,
             'doctor_id' => $doctor->id,
             'appointment_date' => $date,
-            'prosthetic_price_egp' => '3000',
+            'service_lines' => [
+                ['service_id' => $prostheticService->id, 'quantity' => 1],
+            ],
             'dental_lab_id' => $lab->id,
             'prosthetic_cost_egp' => '2000',
-            'prosthetic_description' => 'طربوش زيركون منفرد',
             'patient_name' => 'ياسر',
             'patient_phone' => '01012345678',
             'payment_choice' => 'full',
@@ -351,18 +360,33 @@ test('walkin lab appointment via CreateAppointment supports internal and externa
     $this->actingAs($owner);
 
     $doctor = makeDentalDoctor(25000);
+    $labSpec = Specialty::query()->create([
+        'name' => 'معمل',
+        'slug' => 'maaml',
+        'default_commission_percent' => 25,
+        'is_active' => true,
+    ]);
+    $labService = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $labSpec->id,
+        'name' => 'تحليل هرمونات',
+        'price_piasters' => 100000,
+        'is_active' => true,
+    ]);
     $externalLab = DentalLab::query()->create(['kind' => PartnerKind::ExternalLab, 'name' => 'معمل المختبر', 'is_active' => true]);
     $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
             'type' => AppointmentType::Lab->value,
+            'specialty_id' => $labSpec->id,
+            'service_lines' => [
+                ['service_id' => $labService->id, 'quantity' => 1],
+            ],
             'lab_mode' => 'external',
-            'lab_price_egp' => '1000',
             'lab_doctor_id' => $doctor->id,
             'external_lab_id' => $externalLab->id,
             'external_cost_egp' => '600',
-            'lab_description' => 'تحليل هرمونات',
             'appointment_date' => $date,
             'patient_name' => 'نورا',
             'patient_phone' => '01022223333',
@@ -405,15 +429,25 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
         'is_available' => true,
     ]);
 
+    $emergencyService = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $spec->id,
+        'name' => 'غيار وخياطة جرح',
+        'price_piasters' => 50000,
+        'is_active' => true,
+    ]);
+
     $date = Carbon::now('Africa/Cairo')->toDateString();
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
             'type' => AppointmentType::Emergency->value,
+            'specialty_id' => $spec->id,
             'doctor_id' => $doctor->id,
-            'emergency_price_egp' => '500',
+            'service_lines' => [
+                ['service_id' => $emergencyService->id, 'quantity' => 1],
+            ],
             'supplies_cost_egp' => '100',
-            'emergency_description' => 'غيار وخياطة جرح',
             'appointment_date' => $date,
             'patient_name' => 'محمود سعيد',
             'patient_phone' => '01055556666',

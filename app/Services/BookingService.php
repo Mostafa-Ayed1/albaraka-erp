@@ -16,6 +16,7 @@ use App\Models\Employee;
 use App\Models\Patient;
 use App\Models\Service;
 use App\Models\Setting;
+use App\Models\Specialty;
 use App\Models\StaffEarning;
 use App\Models\User;
 use App\Support\PhoneNormalizer;
@@ -38,9 +39,10 @@ class BookingService
 
     /**
      * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
+     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null}>  $serviceLines
      */
     public function createClinic(
-        Doctor $doctor,
+        ?Doctor $doctor,
         string $date,
         ?string $slotTime,
         string $patientName,
@@ -51,8 +53,24 @@ class BookingService
         ?User $staff = null,
         ?PaymentMethod $preferredPaymentMethod = null,
         ?string $paymentReferenceNote = null,
+        array $serviceLines = [],
+        ?Specialty $specialty = null,
     ): Appointment {
         [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
+        $resolvedLines = $this->resolveServiceLines($serviceLines);
+        $isWalkin = $source === AppointmentSource::Walkin;
+
+        if ($doctor === null && ! $isWalkin) {
+            throw ValidationException::withMessages([
+                'doctor_id' => 'اختر الطبيب.',
+            ]);
+        }
+
+        if ($doctor === null && $resolvedLines === []) {
+            throw ValidationException::withMessages([
+                'service_lines' => 'اختر خدمة واحدة على الأقل.',
+            ]);
+        }
 
         try {
             $appointment = DB::transaction(function () use (
@@ -68,12 +86,16 @@ class BookingService
                 $staff,
                 $preferredPaymentMethod,
                 $paymentReferenceNote,
+                $resolvedLines,
+                $specialty,
+                $isWalkin,
             ): Appointment {
-                /** @var Doctor $lockedDoctor */
-                $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
+                /** @var ?Doctor $lockedDoctor */
+                $lockedDoctor = $doctor
+                    ? Doctor::query()->with('specialty')->whereKey($doctor->id)->lockForUpdate()->firstOrFail()
+                    : null;
 
-                $isWalkin = $source === AppointmentSource::Walkin;
-                if (filled($slotTime)) {
+                if ($lockedDoctor !== null && filled($slotTime)) {
                     $slots = $this->slotService->availableSlots($lockedDoctor, $date);
                     $matched = $slots->firstWhere('value', $slotTime);
 
@@ -89,21 +111,34 @@ class BookingService
                             'slot_time' => 'اختر ميعاد الكشف.',
                         ]);
                     }
-                    $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date);
+                    $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date, $slotTime);
                 }
 
-                $subtotal = $lockedDoctor->fee_piasters;
+                $subtotal = $resolvedLines !== []
+                    ? $this->sumServiceLines($resolvedLines)
+                    : (int) ($lockedDoctor?->fee_piasters ?? 0);
+
+                if ($isWalkin && $resolvedLines === [] && $subtotal <= 0) {
+                    throw ValidationException::withMessages([
+                        'service_lines' => 'اختر خدمة واحدة على الأقل لإتمام الحجز.',
+                    ]);
+                }
+
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
-                $lockedDoctor->loadMissing('specialty');
-                $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
-                if ($commissionPercent === null && $lockedDoctor->specialty && (
-                    $lockedDoctor->specialty->slug === 'emergency'
-                    || str_contains($lockedDoctor->specialty->name, 'طوارئ')
-                )) {
-                    $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
+                $commissionPercent = 0;
+                $effectiveSpecialty = $lockedDoctor?->specialty ?? $specialty;
+                if ($lockedDoctor !== null) {
+                    $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
+                    if ($commissionPercent === null && $effectiveSpecialty && (
+                        $effectiveSpecialty->slug === 'emergency'
+                        || str_contains($effectiveSpecialty->name, 'طوارئ')
+                    )) {
+                        $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
+                    }
+                    $commissionPercent ??= 0;
                 }
-                $commissionPercent ??= 0;
+
                 $split = $this->calculator->split($subtotal, $commissionPercent);
 
                 $appointment = Appointment::query()->create([
@@ -114,7 +149,7 @@ class BookingService
                     'patient_id' => $patient->id,
                     'patient_name' => $cleanName,
                     'patient_phone' => $normalizedPhone,
-                    'doctor_id' => $lockedDoctor->id,
+                    'doctor_id' => $lockedDoctor?->id,
                     'appointment_date' => $date,
                     'slot_time' => $effectiveSlot,
                     'queue_number' => $this->lifecycle->nextQueueNumber($date, $lockedDoctor, AppointmentType::Clinic),
@@ -138,14 +173,18 @@ class BookingService
                     'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
                 ]);
 
-                $appointment->items()->create([
-                    'service_id' => null,
-                    'item_type' => ItemType::Consultation,
-                    'item_name_snapshot' => "كشف {$lockedDoctor->name}",
-                    'unit_price_piasters' => $subtotal,
-                    'quantity' => 1,
-                    'line_total_piasters' => $subtotal,
-                ]);
+                if ($resolvedLines !== []) {
+                    $this->persistServiceItems($appointment, $resolvedLines, ItemType::Consultation);
+                } else {
+                    $appointment->items()->create([
+                        'service_id' => null,
+                        'item_type' => ItemType::Consultation,
+                        'item_name_snapshot' => "كشف {$lockedDoctor?->name}",
+                        'unit_price_piasters' => $subtotal,
+                        'quantity' => 1,
+                        'line_total_piasters' => $subtotal,
+                    ]);
+                }
 
                 if ($isWalkin && $staff && $initialPayment) {
                     $this->lifecycle->applyPaymentChoice($appointment, $initialPayment, $staff);
@@ -179,6 +218,7 @@ class BookingService
 
     /**
      * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
+     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null}>  $serviceLines
      */
     public function createProsthetic(
         Doctor $doctor,
@@ -200,12 +240,23 @@ class BookingService
         ?string $zeroCostReason = null,
         ?Employee $nurse = null,
         int $nurseFeePiasters = 0,
+        array $serviceLines = [],
     ): Appointment {
         [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
+        $resolvedLines = $this->resolveServiceLines($serviceLines);
+
+        if ($resolvedLines !== []) {
+            $prostheticPricePiasters = $this->sumServiceLines($resolvedLines);
+            if (blank($prostheticDescription)) {
+                $prostheticDescription = collect($resolvedLines)
+                    ->map(fn (array $line): string => $line['service']->name)
+                    ->implode(' + ');
+            }
+        }
 
         if ($prostheticPricePiasters <= 0) {
             throw ValidationException::withMessages([
-                'prosthetic_price' => 'حدد ثمن التركيبة للمريض.',
+                'prosthetic_price' => 'اختر خدمة واحدة على الأقل أو حدد ثمن التركيبة للمريض.',
             ]);
         }
 
@@ -261,6 +312,7 @@ class BookingService
                 $zeroCostReason,
                 $nurse,
                 $nurseFeePiasters,
+                $resolvedLines,
             ): Appointment {
                 /** @var Doctor $lockedDoctor */
                 $lockedDoctor = Doctor::query()->whereKey($doctor->id)->lockForUpdate()->firstOrFail();
@@ -317,14 +369,18 @@ class BookingService
                     'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
                 ]);
 
-                $appointment->items()->create([
-                    'service_id' => null,
-                    'item_type' => ItemType::Prosthetic,
-                    'item_name_snapshot' => $desc,
-                    'unit_price_piasters' => $prostheticPricePiasters,
-                    'quantity' => 1,
-                    'line_total_piasters' => $prostheticPricePiasters,
-                ]);
+                if ($resolvedLines !== []) {
+                    $this->persistServiceItems($appointment, $resolvedLines, ItemType::Prosthetic);
+                } else {
+                    $appointment->items()->create([
+                        'service_id' => null,
+                        'item_type' => ItemType::Prosthetic,
+                        'item_name_snapshot' => $desc,
+                        'unit_price_piasters' => $prostheticPricePiasters,
+                        'quantity' => 1,
+                        'line_total_piasters' => $prostheticPricePiasters,
+                    ]);
+                }
 
                 if ($staff) {
                     $this->dentalLabService->applyDentalSettlement(
@@ -358,6 +414,7 @@ class BookingService
 
     /**
      * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
+     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null}>  $serviceLines
      */
     public function createEmergency(
         ?Doctor $doctor,
@@ -376,12 +433,23 @@ class BookingService
         ?string $paymentReferenceNote = null,
         ?Employee $nurse = null,
         int $nurseFeePiasters = 0,
+        array $serviceLines = [],
     ): Appointment {
         [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
+        $resolvedLines = $this->resolveServiceLines($serviceLines);
+
+        if ($resolvedLines !== []) {
+            $totalPricePiasters = $this->sumServiceLines($resolvedLines);
+            if (blank($emergencyDescription)) {
+                $emergencyDescription = collect($resolvedLines)
+                    ->map(fn (array $line): string => $line['service']->name)
+                    ->implode(' + ');
+            }
+        }
 
         if ($totalPricePiasters <= 0) {
             throw ValidationException::withMessages([
-                'emergency_price' => 'حدد إجمالي المبلغ من المريض.',
+                'emergency_price' => 'اختر خدمة واحدة على الأقل أو حدد إجمالي المبلغ.',
             ]);
         }
 
@@ -415,6 +483,7 @@ class BookingService
             $paymentReferenceNote,
             $nurse,
             $nurseFeePiasters,
+            $resolvedLines,
         ): Appointment {
             $lockedDoctor = $doctor
                 ? Doctor::query()->with('specialty')->whereKey($doctor->id)->lockForUpdate()->firstOrFail()
@@ -468,14 +537,18 @@ class BookingService
                 'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
             ]);
 
-            $appointment->items()->create([
-                'service_id' => null,
-                'item_type' => ItemType::Emergency,
-                'item_name_snapshot' => $desc,
-                'unit_price_piasters' => $totalPricePiasters,
-                'quantity' => 1,
-                'line_total_piasters' => $totalPricePiasters,
-            ]);
+            if ($resolvedLines !== []) {
+                $this->persistServiceItems($appointment, $resolvedLines, ItemType::Emergency);
+            } else {
+                $appointment->items()->create([
+                    'service_id' => null,
+                    'item_type' => ItemType::Emergency,
+                    'item_name_snapshot' => $desc,
+                    'unit_price_piasters' => $totalPricePiasters,
+                    'quantity' => 1,
+                    'line_total_piasters' => $totalPricePiasters,
+                ]);
+            }
 
             if ($nurse && $nurseFeePiasters > 0) {
                 StaffEarning::query()->create([
@@ -517,6 +590,7 @@ class BookingService
     /**
      * @param  array<int, int|string>  $serviceIds
      * @param  array{choice: string, amount_piasters?: int|null, method?: PaymentMethod|null, reference?: string|null, note?: string|null}|null  $initialPayment
+     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null}>  $serviceLines
      */
     public function createLab(
         AppointmentType $type,
@@ -532,6 +606,7 @@ class BookingService
         ?User $staff = null,
         ?PaymentMethod $preferredPaymentMethod = null,
         ?string $paymentReferenceNote = null,
+        array $serviceLines = [],
     ): Appointment {
         if (! in_array($type, [AppointmentType::Lab, AppointmentType::Home], true)) {
             throw ValidationException::withMessages([
@@ -548,16 +623,17 @@ class BookingService
             ]);
         }
 
-        $services = ! empty($serviceIds)
+        $resolvedLines = $this->resolveServiceLines($serviceLines);
+        $services = $resolvedLines === [] && ! empty($serviceIds)
             ? Service::query()->whereIn('id', $serviceIds)->where('is_active', true)->get()
             : collect();
 
         $customPricePiasters = $initialPayment['custom_lab_price_piasters'] ?? 0;
         $customDescription = $initialPayment['custom_lab_description'] ?? null;
 
-        if ($services->isEmpty() && $customPricePiasters <= 0) {
+        if ($resolvedLines === [] && $services->isEmpty() && $customPricePiasters <= 0) {
             throw ValidationException::withMessages([
-                'service_ids' => 'اختر تحليل أو باقة واحدة على الأقل أو حدد ثمن التحليل.',
+                'service_ids' => 'اختر خدمة واحدة على الأقل.',
             ]);
         }
 
@@ -573,6 +649,7 @@ class BookingService
 
         $appointment = DB::transaction(function () use (
             $type,
+            $resolvedLines,
             $services,
             $customPricePiasters,
             $customDescription,
@@ -589,9 +666,11 @@ class BookingService
             $preferredPaymentMethod,
             $paymentReferenceNote,
         ): Appointment {
-            $subtotal = $services->isNotEmpty()
-                ? (int) $services->sum('price_piasters')
-                : (int) $customPricePiasters;
+            $subtotal = match (true) {
+                $resolvedLines !== [] => $this->sumServiceLines($resolvedLines),
+                $services->isNotEmpty() => (int) $services->sum('price_piasters'),
+                default => (int) $customPricePiasters,
+            };
             $homeFee = $type === AppointmentType::Home
                 ? max(0, Setting::getInt('home_visit_fee_piasters', 0))
                 : 0;
@@ -628,7 +707,9 @@ class BookingService
                 'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
             ]);
 
-            if ($services->isNotEmpty()) {
+            if ($resolvedLines !== []) {
+                $this->persistServiceItems($appointment, $resolvedLines);
+            } elseif ($services->isNotEmpty()) {
                 foreach ($services as $service) {
                     $appointment->items()->create([
                         'service_id' => $service->id,
@@ -803,5 +884,77 @@ class BookingService
         }
 
         return 'BRK-' . strtoupper(Str::random(6));
+    }
+
+    /**
+     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null}>  $serviceLines
+     * @return array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int}>
+     */
+    protected function resolveServiceLines(array $serviceLines): array
+    {
+        $normalized = [];
+        foreach ($serviceLines as $line) {
+            $sid = $line['service_id'] ?? null;
+            if (! filled($sid)) {
+                continue;
+            }
+            $qty = max(1, min(99, (int) ($line['quantity'] ?? 1)));
+            $normalized[] = ['service_id' => (int) $sid, 'quantity' => $qty];
+        }
+
+        if ($normalized === []) {
+            return [];
+        }
+
+        $services = Service::query()
+            ->whereIn('id', array_values(array_unique(array_column($normalized, 'service_id'))))
+            ->where('is_active', true)
+            ->get()
+            ->keyBy('id');
+
+        $resolved = [];
+        foreach ($normalized as $row) {
+            $service = $services->get($row['service_id']);
+            if (! $service) {
+                continue;
+            }
+            $resolved[] = [
+                'service' => $service,
+                'quantity' => $row['quantity'],
+                'unit_price_piasters' => (int) $service->price_piasters,
+                'line_total_piasters' => (int) $service->price_piasters * $row['quantity'],
+            ];
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int}>  $resolvedLines
+     */
+    protected function sumServiceLines(array $resolvedLines): int
+    {
+        return (int) array_sum(array_column($resolvedLines, 'line_total_piasters'));
+    }
+
+    /**
+     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int}>  $resolvedLines
+     */
+    protected function persistServiceItems(Appointment $appointment, array $resolvedLines, ?ItemType $defaultItemType = null): void
+    {
+        foreach ($resolvedLines as $line) {
+            /** @var Service $service */
+            $service = $line['service'];
+            $itemType = $defaultItemType ?? ($service->type === ServiceType::Package ? ItemType::Package : ItemType::Lab);
+
+            $appointment->items()->create([
+                'service_id' => $service->id,
+                'item_type' => $itemType,
+                'item_name_snapshot' => $service->name,
+                'unit_price_piasters' => $line['unit_price_piasters'],
+                'quantity' => $line['quantity'],
+                'line_total_piasters' => $line['line_total_piasters'],
+            ]);
+        }
     }
 }

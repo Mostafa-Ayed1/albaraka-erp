@@ -652,9 +652,12 @@ class DentalLabService
         ItemType $procedureItemType,
         string $procedureName,
     ): void {
-        if ($procedureItemType === ItemType::Lab && $consultFeePiasters === 0) {
+        if ($consultFeePiasters === 0) {
             $existingSum = (int) $appointment->items()->sum('line_total_piasters');
-            if ($existingSum === (int) $appointment->total_piasters && $appointment->items()->exists()) {
+            $hasServiceBackedItems = $appointment->items()->whereNotNull('service_id')->exists();
+            if (($procedureItemType === ItemType::Lab || $hasServiceBackedItems)
+                && $existingSum === (int) $appointment->total_piasters
+                && $appointment->items()->exists()) {
                 return;
             }
         }

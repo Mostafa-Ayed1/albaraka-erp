@@ -7,23 +7,31 @@ use App\Filament\Resources\Services\Pages\CreateService;
 use App\Filament\Resources\Services\Pages\EditService;
 use App\Filament\Resources\Services\Pages\ListServices;
 use App\Models\Service;
+use App\Models\Specialty;
 use App\Support\Money;
 use BackedEnum;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,13 +41,13 @@ class ServiceResource extends Resource
 {
     protected static ?string $model = Service::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBeaker;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
 
-    protected static ?string $navigationLabel = 'الأشعة والتحاليل والباقات';
+    protected static ?string $navigationLabel = 'الخدمات';
 
-    protected static ?string $modelLabel = 'خدمة أشعة / تحليل';
+    protected static ?string $modelLabel = 'خدمة';
 
-    protected static ?string $pluralModelLabel = 'الأشعة والتحاليل والباقات';
+    protected static ?string $pluralModelLabel = 'الخدمات';
 
     protected static ?int $navigationSort = 4;
 
@@ -47,62 +55,67 @@ class ServiceResource extends Resource
     {
         return $schema
             ->components([
-                Section::make('بيانات الأشعة / التحليل / الباقة')
+                Section::make('بيانات الخدمة')
                     ->columns(2)
                     ->schema([
-                        Select::make('type')
-                            ->label('النوع')
-                            ->options(ServiceType::class)
+                        Select::make('specialty_id')
+                            ->label('التخصص')
+                            ->relationship(
+                                name: 'specialty',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: fn (Builder $query): Builder => $query->orderBy('sort_order'),
+                            )
+                            ->searchable()
+                            ->preload()
                             ->required()
-                            ->default(ServiceType::Lab->value),
+                            ->live()
+                            ->afterStateUpdated(function (Set $set, mixed $state): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $isGeneral = Specialty::query()
+                                    ->whereKey($state)
+                                    ->where(fn (Builder $q) => $q->where('slug', 'khdmat-aaam')->orWhere('name', 'خدمات عامة'))
+                                    ->exists();
+                                if ($isGeneral) {
+                                    $set('is_general', true);
+                                }
+                            }),
                         TextInput::make('name')
-                            ->label('الاسم')
+                            ->label('الخدمة')
                             ->required()
                             ->maxLength(160),
                         Select::make('price_piasters')
-                            ->label('السعر الحالي (ج.م)')
+                            ->label('السعر (ج.م)')
                             ->options(fn (?Service $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->price_piasters))
                             ->searchable()
                             ->optionsLimit(1500)
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),
-                        Select::make('orig_price_piasters')
-                            ->label('السعر قبل الخصم (ج.م) — اختياري')
-                            ->options(fn (?Service $record): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record?->orig_price_piasters))
-                            ->searchable()
-                            ->optionsLimit(1500)
-                            ->default('0')
-                            ->formatStateUsing(fn (?int $state): string => $state !== null ? Money::toEgpInput($state) : '0')
-                            ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),
-                        TextInput::make('tests_count')
-                            ->label('عدد التحاليل')
-                            ->numeric()
-                            ->nullable()
-                            ->minValue(1),
-                        TextInput::make('fasting_hours')
-                            ->label('ساعات الصيام')
-                            ->numeric()
-                            ->default(0)
-                            ->minValue(0),
-                        TextInput::make('sample_type')
-                            ->label('نوع العينة')
-                            ->default('دم')
-                            ->required(),
-                        TextInput::make('turnaround')
-                            ->label('موعد النتيجة')
-                            ->default('نفس اليوم')
-                            ->required(),
-                        Toggle::make('is_featured')
-                            ->label('مميز')
-                            ->default(false),
+                        TextInput::make('code')
+                            ->label('الكود (اختياري)')
+                            ->maxLength(60)
+                            ->nullable(),
+                        Toggle::make('is_general')
+                            ->label('خدمة عامة (تضاف تلقائياً مع كل التخصصات)')
+                            ->default(false)
+                            ->helperText('أي خدمة تابعة لتخصص «خدمات عامة» أو مفعّل لها هذا الخيار تظهر مع جميع التخصصات في الاستقبال.')
+                            ->disabled(function (Get $get): bool {
+                                $specId = $get('specialty_id');
+                                if (! $specId) {
+                                    return false;
+                                }
+
+                                return Specialty::query()
+                                    ->whereKey($specId)
+                                    ->where(fn (Builder $q) => $q->where('slug', 'khdmat-aaam')->orWhere('name', 'خدمات عامة'))
+                                    ->exists();
+                            })
+                            ->dehydrated(),
                         Toggle::make('is_active')
                             ->label('مفعل')
                             ->default(true),
-                        Textarea::make('details')
-                            ->label('التفاصيل')
-                            ->rows(3)
-                            ->columnSpanFull(),
                     ]),
             ]);
     }
@@ -110,37 +123,61 @@ class ServiceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->defaultSort('id', 'asc')
             ->columns([
-                TextColumn::make('name')
-                    ->label('الاسم')
+                TextColumn::make('code')
+                    ->label('الكود')
+                    ->placeholder('—')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('type')
-                    ->label('النوع')
-                    ->badge(),
+                TextColumn::make('name')
+                    ->label('الخدمة')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('specialty.name')
+                    ->label('التخصص')
+                    ->badge()
+                    ->placeholder('عام / غير محدد')
+                    ->sortable(),
                 TextColumn::make('price_piasters')
                     ->label('السعر')
                     ->formatStateUsing(fn (int $state): string => Money::format($state))
                     ->sortable(),
-                TextColumn::make('fasting_hours')
-                    ->label('الصيام')
-                    ->formatStateUsing(fn (int $state): string => $state > 0 ? "{$state} ساعة" : 'بدون صيام'),
-                IconColumn::make('is_featured')
-                    ->label('مميز')
-                    ->boolean(),
+                IconColumn::make('is_general')
+                    ->label('عامة للكل')
+                    ->boolean()
+                    ->toggleable(),
                 ToggleColumn::make('is_active')
                     ->label('مفعل'),
             ])
             ->filters([
-                SelectFilter::make('type')
-                    ->label('النوع')
-                    ->options(ServiceType::class),
+                SelectFilter::make('specialty_id')
+                    ->label('التخصص')
+                    ->relationship('specialty', 'name')
+                    ->searchable()
+                    ->preload(),
+                TernaryFilter::make('is_general')
+                    ->label('خدمات عامة')
+                    ->trueLabel('عامة لكل التخصصات')
+                    ->falseLabel('خاصة بتخصص'),
+                TernaryFilter::make('is_active')
+                    ->label('الحالة')
+                    ->trueLabel('مفعلة')
+                    ->falseLabel('موقوفة'),
                 TrashedFilter::make()->label('المحذوفات'),
             ])
             ->recordActions([
                 EditAction::make()->label('تعديل'),
-                DeleteAction::make()->label('أرشفة'),
+                DeleteAction::make()->label('حذف'),
+                ForceDeleteAction::make()->label('حذف نهائي'),
                 RestoreAction::make()->label('استعادة'),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()->label('حذف المحدد'),
+                    ForceDeleteBulkAction::make()->label('حذف نهائي للمحدد'),
+                    RestoreBulkAction::make()->label('استعادة المحدد'),
+                ]),
             ]);
     }
 

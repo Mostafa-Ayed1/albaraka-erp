@@ -184,7 +184,7 @@ test('emergency specialty defaults doctor fee_piasters to 0 and doctor percentag
     $emergencySpec = Specialty::query()->create(['name' => 'الطوارئ', 'slug' => 'emergency', 'default_commission_percent' => 50, 'is_active' => true]);
     $normalSpec = Specialty::query()->create(['name' => 'جلدية', 'slug' => 'derm-' . uniqid(), 'default_commission_percent' => 40, 'is_active' => true]);
 
-    // Doctor form no longer has commission_percent field; normal specialty requires fee_piasters
+    // Doctor form no longer has commission_percent field and fee_piasters defaults optionally to 0
     $normalForm = \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class);
     expect($normalForm->instance()->form->getFlatFields())->not->toHaveKey('commission_percent');
 
@@ -193,7 +193,11 @@ test('emergency specialty defaults doctor fee_piasters to 0 and doctor percentag
         'name' => 'د. جلدية',
     ])
         ->call('create')
-        ->assertHasFormErrors(['fee_piasters' => 'required']);
+        ->assertHasNoFormErrors();
+
+    $normalDoc = \App\Models\Doctor::query()->where('name', 'د. جلدية')->firstOrFail();
+    expect($normalDoc->fee_piasters)->toBe(0)
+        ->and($normalDoc->effectiveCommissionPercent())->toBe(40);
 
     \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
         ->fillForm([

@@ -176,7 +176,12 @@
 
             @foreach($appointment->items as $item)
                 <div class="item-row">
-                    <span class="item-name">{{ $item->item_name_snapshot }}</span>
+                    <span class="item-name">
+                        {{ $item->item_name_snapshot }}
+                        @if($item->quantity > 1)
+                            (× {{ $item->quantity }})
+                        @endif
+                    </span>
                     <span class="item-price" dir="ltr">{{ number_format($item->line_total_piasters / 100, 2, '.', '') }} ج</span>
                 </div>
             @endforeach
