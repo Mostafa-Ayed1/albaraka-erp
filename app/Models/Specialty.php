@@ -27,11 +27,100 @@ class Specialty extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (self $specialty): void {
+            if ($specialty->sort_order === null) {
+                $specialty->sort_order = ((int) self::withTrashed()->max('sort_order')) + 1;
+            }
+        });
+
         static::saving(function (self $specialty): void {
             if (blank($specialty->slug)) {
                 $specialty->slug = SlugGenerator::uniqueFor($specialty, (string) $specialty->name, 'specialty');
             }
+
+            if (blank($specialty->icon) || ($specialty->isDirty('name') && ! $specialty->isDirty('icon'))) {
+                $specialty->icon = self::resolveIcon((string) $specialty->name);
+            }
         });
+    }
+
+    public static function resolveIcon(string $name): string
+    {
+        $normalized = mb_strtolower(trim($name));
+
+        $map = [
+            'طوارئ' => 'emergency',
+            'إسعاف' => 'emergency',
+            'emergency' => 'emergency',
+            'أسنان' => 'dentistry',
+            'اسنان' => 'dentistry',
+            'dent' => 'dentistry',
+            'أطفال' => 'child_care',
+            'اطفال' => 'child_care',
+            'حديثي الولادة' => 'child_care',
+            'pediatric' => 'child_care',
+            'نساء' => 'pregnant_woman',
+            'توليد' => 'pregnant_woman',
+            'حمل' => 'pregnant_woman',
+            'obgyn' => 'pregnant_woman',
+            'عظام' => 'orthopedics',
+            'مفاصل' => 'orthopedics',
+            'عمود فقري' => 'orthopedics',
+            'ortho' => 'orthopedics',
+            'جلدية' => 'dermatology',
+            'تجميل' => 'dermatology',
+            'بشرة' => 'dermatology',
+            'derm' => 'dermatology',
+            'قلب' => 'cardiology',
+            'أوعية' => 'cardiology',
+            'cardio' => 'cardiology',
+            'رمد' => 'visibility',
+            'عيون' => 'visibility',
+            'eye' => 'visibility',
+            'ophthalm' => 'visibility',
+            'أنف' => 'hearing',
+            'انف' => 'hearing',
+            'أذن' => 'hearing',
+            'اذن' => 'hearing',
+            'حنجرة' => 'hearing',
+            'ent' => 'hearing',
+            'مخ' => 'neurology',
+            'أعصاب' => 'neurology',
+            'اعصاب' => 'neurology',
+            'نفسي' => 'psychology',
+            'neuro' => 'neurology',
+            'psych' => 'psychology',
+            'تحاليل' => 'biotech',
+            'معمل' => 'biotech',
+            'مختبر' => 'biotech',
+            'lab' => 'biotech',
+            'أشعة' => 'radiology',
+            'اشعة' => 'radiology',
+            'سونار' => 'radiology',
+            'radiol' => 'radiology',
+            'مسالك' => 'nephrology',
+            'كلى' => 'nephrology',
+            'urol' => 'nephrology',
+            'صدر' => 'pulmonology',
+            'تنفس' => 'pulmonology',
+            'pulmon' => 'pulmonology',
+            'جراحة' => 'surgical',
+            'surg' => 'surgical',
+            'علاج طبيعي' => 'physical_therapy',
+            'physio' => 'physical_therapy',
+            'تغذية' => 'nutrition',
+            'باطنة' => 'stethoscope',
+            'جهاز هضمي' => 'stethoscope',
+            'كبد' => 'stethoscope',
+        ];
+
+        foreach ($map as $keyword => $icon) {
+            if (str_contains($normalized, $keyword)) {
+                return $icon;
+            }
+        }
+
+        return 'stethoscope';
     }
 
     protected function casts(): array

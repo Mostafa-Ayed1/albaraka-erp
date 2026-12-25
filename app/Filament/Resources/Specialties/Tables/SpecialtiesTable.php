@@ -21,8 +21,6 @@ class SpecialtiesTable
                     ->label('التخصص')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('icon')
-                    ->label('الأيقونة'),
                 TextColumn::make('doctors_count')
                     ->label('عدد الأطباء')
                     ->counts('doctors')

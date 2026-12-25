@@ -6,12 +6,18 @@ use App\Models\Doctor;
 use App\Models\Specialty;
 use App\Support\Money;
 use App\Support\SlotFormatter;
+use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -23,6 +29,7 @@ class DoctorForm
     public static function configure(Schema $schema): Schema
     {
         return $schema
+            ->columns(1)
             ->components([
                 Section::make('بيانات الطبيب')
                     ->columns(2)
@@ -51,14 +58,6 @@ class DoctorForm
                         TextInput::make('name')
                             ->label('اسم الطبيب')
                             ->required()
-                            ->maxLength(120)
-                            ->live(onBlur: true)
-                            ->afterStateUpdated(fn (Set $set, ?string $state, ?string $operation) => $operation === 'create' ? $set('slug', Str::slug((string) $state)) : null),
-                        TextInput::make('slug')
-                            ->label('الرابط (Slug) — اختياري')
-                            ->placeholder('يُنشأ تلقائياً إذا تُرك فارغاً')
-                            ->nullable()
-                            ->unique(ignoreRecord: true)
                             ->maxLength(120),
                         TextInput::make('title')
                             ->label('الدرجة العلمية / المسمى (اختياري)')
@@ -104,35 +103,167 @@ class DoctorForm
                     ]),
 
                 Section::make('مواعيد العيادة الأسبوعية')
+                    ->description('الجدول جاهز بكل أيام الأسبوع افتراضياً. عدّل أي يوم مباشرة من الجدول أو استخدم التعيين السريع لتطبيق موعد واحد على عدة أيام.')
+                    ->columnSpanFull()
+                    ->headerActions([
+                        Action::make('fillAllWeekdays')
+                            ->label('كل الأسبوع (9 ص – 11 م)')
+                            ->color('gray')
+                            ->size('sm')
+                            ->action(function (Get $get, Set $set): void {
+                                $items = is_array($get('schedules')) ? $get('schedules') : [];
+                                $presentDays = collect($items)
+                                    ->pluck('weekday')
+                                    ->filter(fn ($v): bool => $v !== null && $v !== '')
+                                    ->map(fn ($v): int => (int) $v)
+                                    ->all();
+
+                                foreach (self::allWeekdaysScheduleDefaults() as $defaultRow) {
+                                    if (! in_array($defaultRow['weekday'], $presentDays, true)) {
+                                        $items[(string) Str::uuid()] = $defaultRow;
+                                    }
+                                }
+
+                                $set('schedules', $items);
+                            }),
+                        Action::make('clearAllSchedules')
+                            ->label('مسح الكل')
+                            ->color('danger')
+                            ->size('sm')
+                            ->action(fn (Set $set) => $set('schedules', [])),
+                    ])
                     ->schema([
-                        Repeater::make('schedules')
-                            ->label('الفترات')
-                            ->relationship('schedules')
+                        Fieldset::make('تعيين سريع لعدة أيام بضغطة واحدة')
                             ->columns(4)
+                            ->schema([
+                                CheckboxList::make('quick_days')
+                                    ->label('اختر الأيام')
+                                    ->options(self::weekdayOptions())
+                                    ->columns(['default' => 2, 'sm' => 4, 'lg' => 7])
+                                    ->bulkToggleable()
+                                    ->selectAllAction(fn (Action $action) => $action->label('تحديد الكل'))
+                                    ->deselectAllAction(fn (Action $action) => $action->label('إلغاء الكل'))
+                                    ->default(range(0, 6))
+                                    ->dehydrated(false)
+                                    ->columnSpanFull(),
+                                Select::make('quick_start_time')
+                                    ->label('من الساعة')
+                                    ->options(fn (?string $state): array => SlotFormatter::scheduleTimeOptions(extraTime: $state))
+                                    ->searchable()
+                                    ->default('17:00')
+                                    ->dehydrated(false),
+                                Select::make('quick_end_time')
+                                    ->label('إلى الساعة')
+                                    ->options(fn (?string $state): array => SlotFormatter::scheduleTimeOptions(extraTime: $state))
+                                    ->searchable()
+                                    ->default('21:00')
+                                    ->dehydrated(false),
+                                TextInput::make('quick_slot_minutes')
+                                    ->label('مدة الكشف (دقيقة)')
+                                    ->numeric()
+                                    ->minValue(5)
+                                    ->maxValue(120)
+                                    ->default(5)
+                                    ->dehydrated(false),
+                                Actions::make([
+                                    Action::make('applyQuickSchedule')
+                                        ->label('تطبيق على الأيام المحددة')
+                                        ->color('primary')
+                                        ->action(function (Get $get, Set $set): void {
+                                            $days = collect($get('quick_days') ?? [])
+                                                ->filter(fn ($v): bool => $v !== null && $v !== '')
+                                                ->map(fn ($v): int => (int) $v)
+                                                ->unique()
+                                                ->sort()
+                                                ->values()
+                                                ->all();
+
+                                            $start = (string) ($get('quick_start_time') ?: '17:00');
+                                            $end = (string) ($get('quick_end_time') ?: '21:00');
+                                            $minutes = max(5, min(120, (int) ($get('quick_slot_minutes') ?: 5)));
+
+                                            if (empty($days)) {
+                                                Notification::make()
+                                                    ->title('اختر يوماً واحداً على الأقل للتطبيق')
+                                                    ->warning()
+                                                    ->send();
+
+                                                return;
+                                            }
+
+                                            if ($end <= $start) {
+                                                Notification::make()
+                                                    ->title('وقت النهاية يجب أن يكون بعد وقت البداية')
+                                                    ->danger()
+                                                    ->send();
+
+                                                return;
+                                            }
+
+                                            $items = is_array($get('schedules')) ? $get('schedules') : [];
+                                            $existingKeysByDay = [];
+
+                                            foreach ($items as $key => $row) {
+                                                if (isset($row['weekday']) && $row['weekday'] !== '' && $row['weekday'] !== null) {
+                                                    $d = (int) $row['weekday'];
+                                                    if (in_array($d, $days, true)) {
+                                                        if (! isset($existingKeysByDay[$d])) {
+                                                            $existingKeysByDay[$d] = $key;
+                                                        } else {
+                                                            unset($items[$key]);
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            foreach ($days as $day) {
+                                                $targetKey = $existingKeysByDay[$day] ?? (string) Str::uuid();
+                                                $items[$targetKey] = [
+                                                    'weekday' => $day,
+                                                    'start_time' => $start,
+                                                    'end_time' => $end,
+                                                    'slot_minutes' => $minutes,
+                                                ];
+                                            }
+
+                                            uasort($items, fn (array $a, array $b): int => ((int) ($a['weekday'] ?? 99)) <=> ((int) ($b['weekday'] ?? 99)));
+                                            $set('schedules', $items);
+
+                                            Notification::make()
+                                                ->title('تم تحديث مواعيد الأيام المحددة')
+                                                ->success()
+                                                ->send();
+                                        }),
+                                ])->key('quick_schedule_actions')->verticallyAlignEnd(),
+                            ]),
+
+                        Repeater::make('schedules')
+                            ->label('جدول المواعيد الأسبوعي')
+                            ->relationship('schedules')
+                            ->table([
+                                TableColumn::make('اليوم')->markAsRequired(),
+                                TableColumn::make('من الساعة')->markAsRequired(),
+                                TableColumn::make('إلى الساعة')->markAsRequired(),
+                                TableColumn::make('مدة الكشف (دقيقة)')->width('135px')->markAsRequired(),
+                            ])
+                            ->compact()
+                            ->reorderable(false)
                             ->schema([
                                 Select::make('weekday')
                                     ->label('اليوم')
-                                    ->options([
-                                        0 => 'السبت',
-                                        1 => 'الأحد',
-                                        2 => 'الإثنين',
-                                        3 => 'الثلاثاء',
-                                        4 => 'الأربعاء',
-                                        5 => 'الخميس',
-                                        6 => 'الجمعة',
-                                    ])
+                                    ->options(self::weekdayOptions())
                                     ->required(),
                                 Select::make('start_time')
                                     ->label('من الساعة')
                                     ->options(fn (?string $state): array => SlotFormatter::scheduleTimeOptions(extraTime: $state))
                                     ->searchable()
-                                    ->default('17:00')
+                                    ->default('09:00')
                                     ->required(),
                                 Select::make('end_time')
                                     ->label('إلى الساعة')
                                     ->options(fn (?string $state): array => SlotFormatter::scheduleTimeOptions(extraTime: $state))
                                     ->searchable()
-                                    ->default('21:00')
+                                    ->default('23:00')
                                     ->rules([
                                         fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
                                             $start = $get('start_time');
@@ -150,10 +281,39 @@ class DoctorForm
                                     ->default(5)
                                     ->required(),
                             ])
-                            ->defaultItems(0)
-                            ->addActionLabel('إضافة فترة عمل'),
+                            ->default(fn (?Doctor $record): array => $record === null ? self::allWeekdaysScheduleDefaults() : [])
+                            ->addActionLabel('إضافة فترة عمل إضافية'),
                     ]),
             ]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected static function weekdayOptions(): array
+    {
+        return [
+            0 => 'السبت',
+            1 => 'الأحد',
+            2 => 'الإثنين',
+            3 => 'الثلاثاء',
+            4 => 'الأربعاء',
+            5 => 'الخميس',
+            6 => 'الجمعة',
+        ];
+    }
+
+    /**
+     * @return array<int, array{weekday: int, start_time: string, end_time: string, slot_minutes: int}>
+     */
+    protected static function allWeekdaysScheduleDefaults(): array
+    {
+        return array_map(fn (int $day): array => [
+            'weekday' => $day,
+            'start_time' => '09:00',
+            'end_time' => '23:00',
+            'slot_minutes' => 5,
+        ], range(0, 6));
     }
 
     protected static function isEmergencySpecialty(mixed $specialtyId): bool

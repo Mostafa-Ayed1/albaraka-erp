@@ -211,3 +211,68 @@ test('emergency specialty defaults doctor fee_piasters to 0 while normal special
     expect($emDoc->fee_piasters)->toBe(0)
         ->and($emDoc->commission_percent)->toBe(50);
 });
+
+test('doctor form defaults all seven weekdays and specialty automatically resolves icon and slug without form fields', function (): void {
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $specForm = \Livewire\Livewire::test(\App\Filament\Resources\Specialties\Pages\CreateSpecialty::class);
+    $specFields = $specForm->instance()->form->getFlatFields();
+    expect($specFields)->not->toHaveKey('slug')
+        ->and($specFields)->not->toHaveKey('icon')
+        ->and($specFields)->not->toHaveKey('sort_order');
+
+    $specForm->fillForm([
+        'name' => 'رمد وعيون',
+        'is_active' => true,
+    ])->call('create')->assertHasNoFormErrors();
+
+    $eyeSpec = Specialty::query()->where('name', 'رمد وعيون')->firstOrFail();
+    expect($eyeSpec->slug)->not->toBeEmpty()
+        ->and($eyeSpec->icon)->toBe('visibility')
+        ->and($eyeSpec->sort_order)->toBe(1);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Specialties\Pages\CreateSpecialty::class)
+        ->fillForm(['name' => 'قلب وأوعية', 'is_active' => true])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $cardioSpec = Specialty::query()->where('name', 'قلب وأوعية')->firstOrFail();
+    expect($cardioSpec->icon)->toBe('cardiology')
+        ->and($cardioSpec->sort_order)->toBe(2);
+
+    $docForm = \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class);
+    $docFields = $docForm->instance()->form->getFlatFields();
+    expect($docFields)->not->toHaveKey('slug');
+
+    $docForm->fillForm([
+        'specialty_id' => $eyeSpec->id,
+        'name' => 'د. عيون افتراضي',
+        'fee_piasters' => '300',
+        'commission_percent' => 50,
+    ])->call('create')->assertHasNoFormErrors();
+
+    $doc = \App\Models\Doctor::query()->where('name', 'د. عيون افتراضي')->firstOrFail();
+    expect($doc->slug)->not->toBeEmpty()
+        ->and($doc->schedules()->pluck('weekday')->all())->toBe([0, 1, 2, 3, 4, 5, 6]);
+
+    // Quick batch schedule action updates selected days in one click on EditDoctor
+    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\EditDoctor::class, ['record' => $doc->getKey()])
+        ->fillForm([
+            'quick_days' => [0, 2, 4],
+            'quick_start_time' => '17:00',
+            'quick_end_time' => '21:00',
+            'quick_slot_minutes' => 15,
+        ])
+        ->callAction(\Filament\Actions\Testing\TestAction::make('applyQuickSchedule')->schemaComponent('quick_schedule_actions', 'form'))
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $mon = $doc->schedules()->where('weekday', 2)->firstOrFail();
+    $sun = $doc->schedules()->where('weekday', 1)->firstOrFail();
+    expect($mon->start_time)->toBe('17:00')
+        ->and($mon->end_time)->toBe('21:00')
+        ->and($mon->slot_minutes)->toBe(15)
+        ->and($sun->start_time)->toBe('09:00');
+});
