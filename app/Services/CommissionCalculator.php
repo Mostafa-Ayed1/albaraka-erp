@@ -46,6 +46,7 @@ class CommissionCalculator
         int $suppliesCostPiasters,
         int $nurseFeePiasters,
         bool $hasDoctor,
+        ?int $doctorPercent = null,
     ): array {
         $net = max(0, $totalPricePiasters - $suppliesCostPiasters - $nurseFeePiasters);
 
@@ -58,13 +59,14 @@ class CommissionCalculator
             ];
         }
 
-        $split = $this->split($net, DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT);
+        $effectivePercent = $doctorPercent ?? DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
+        $split = $this->split($net, $effectivePercent);
 
         return [
             'net' => $net,
             'doctor' => $split['doctor'],
             'center' => $split['center'],
-            'percent' => DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT,
+            'percent' => $effectivePercent,
         ];
     }
 

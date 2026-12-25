@@ -15,9 +15,9 @@ class EditSpecialty extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
-            ForceDeleteAction::make(),
-            RestoreAction::make(),
+            DeleteAction::make()->label('حذف'),
+            ForceDeleteAction::make()->label('حذف نهائي'),
+            RestoreAction::make()->label('استعادة'),
         ];
     }
 }

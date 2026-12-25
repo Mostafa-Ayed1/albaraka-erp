@@ -426,6 +426,7 @@ class DentalLabService
                 $suppliesCostPiasters,
                 $nurseFeePiasters,
                 $locked->doctor_id !== null,
+                $locked->doctor?->effectiveCommissionPercent(),
             );
             $hasDoctor = $emSplit['percent'] !== null;
             $doctorShare = $emSplit['doctor'];
@@ -454,7 +455,7 @@ class DentalLabService
                 'supplies_cost_piasters' => $suppliesCostPiasters,
                 'nurse_id' => $nurseFeePiasters > 0 ? $nurse?->id : null,
                 'nurse_fee_piasters' => $nurseFeePiasters,
-                'doctor_commission_percent' => $hasDoctor ? self::EMERGENCY_DOCTOR_COMMISSION_PERCENT : null,
+                'doctor_commission_percent' => $hasDoctor ? $emSplit['percent'] : null,
                 'doctor_share_piasters' => $doctorShare,
                 'center_share_piasters' => $centerShare,
             ])->save();

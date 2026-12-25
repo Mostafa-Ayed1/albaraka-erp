@@ -426,6 +426,7 @@ class BookingService
                 $suppliesCostPiasters,
                 $nurseFeePiasters,
                 $lockedDoctor !== null,
+                $lockedDoctor?->effectiveCommissionPercent(),
             );
 
             $isWalkin = $source === AppointmentSource::Walkin;

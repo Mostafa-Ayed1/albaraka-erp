@@ -33,7 +33,6 @@ test('saving a new record on create pages redirects back to create page for addi
             'specialty_id' => $spec->id,
             'name' => 'د. طارق محمود',
             'fee_piasters' => '300',
-            'commission_percent' => 50,
             'is_available' => true,
         ])
         ->call('create')

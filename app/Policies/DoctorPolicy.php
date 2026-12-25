@@ -39,6 +39,6 @@ class DoctorPolicy
 
     public function forceDelete(User $user, Doctor $doctor): bool
     {
-        return false;
+        return $user->can('doctors.manage');
     }
 }

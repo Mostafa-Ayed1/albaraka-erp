@@ -40,18 +40,12 @@ class DoctorForm
                             ->searchable()
                             ->preload()
                             ->live()
-                            ->afterStateUpdated(function (Set $set, Get $get, mixed $state, ?Doctor $record): void {
+                            ->helperText('تُحسب نسبة الطبيب تلقائياً حسب نسبة التخصص المختار.')
+                            ->afterStateUpdated(function (Set $set, Get $get, mixed $state): void {
                                 if (self::isEmergencySpecialty($state)) {
                                     $set('fee_piasters', '0');
                                 } elseif ($get('fee_piasters') === '0') {
                                     $set('fee_piasters', null);
-                                }
-
-                                if ($record === null && filled($state) && blank($get('commission_percent'))) {
-                                    $defaultPct = Specialty::query()->whereKey((int) $state)->value('default_commission_percent');
-                                    if ($defaultPct !== null) {
-                                        $set('commission_percent', (string) $defaultPct);
-                                    }
                                 }
                             })
                             ->required(),
@@ -74,13 +68,6 @@ class DoctorForm
                             ->required(fn (Get $get): bool => ! self::isEmergencySpecialty($get('specialty_id')))
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => filled($state) ? Money::toPiasters($state) : 0),
-                        TextInput::make('commission_percent')
-                            ->label('نسبة الطبيب (%)')
-                            ->numeric()
-                            ->required()
-                            ->minValue(0)
-                            ->maxValue(100)
-                            ->suffix('%'),
                         Toggle::make('is_available')
                             ->label('متاح للحجز')
                             ->default(true),

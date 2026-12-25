@@ -147,7 +147,6 @@ test('schedule time options format hours with morning and evening labels and ren
             'specialty_id' => $spec->id,
             'name' => 'د. سامي',
             'fee_piasters' => '300',
-            'commission_percent' => 50,
             'is_available' => true,
             'schedules' => [
                 [
@@ -177,23 +176,24 @@ test('schedule time options format hours with morning and evening labels and ren
     expect($dbDefaultSchedule->slot_minutes)->toBe(5);
 });
 
-test('emergency specialty defaults doctor fee_piasters to 0 while normal specialties require fee', function (): void {
+test('emergency specialty defaults doctor fee_piasters to 0 and doctor percentage is inherited from specialty', function (): void {
     $owner = \App\Models\User::factory()->create();
     $owner->assignRole('owner');
     $this->actingAs($owner);
 
     $emergencySpec = Specialty::query()->create(['name' => 'الطوارئ', 'slug' => 'emergency', 'default_commission_percent' => 50, 'is_active' => true]);
-    $normalSpec = Specialty::query()->create(['name' => 'جلدية', 'slug' => 'derm-' . uniqid(), 'is_active' => true]);
+    $normalSpec = Specialty::query()->create(['name' => 'جلدية', 'slug' => 'derm-' . uniqid(), 'default_commission_percent' => 40, 'is_active' => true]);
 
-    // Normal specialty without commission_percent fails required validation
-    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
-        ->fillForm([
-            'specialty_id' => $normalSpec->id,
-            'name' => 'د. جلدية',
-            'fee_piasters' => '300',
-        ])
+    // Doctor form no longer has commission_percent field; normal specialty requires fee_piasters
+    $normalForm = \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class);
+    expect($normalForm->instance()->form->getFlatFields())->not->toHaveKey('commission_percent');
+
+    $normalForm->fillForm([
+        'specialty_id' => $normalSpec->id,
+        'name' => 'د. جلدية',
+    ])
         ->call('create')
-        ->assertHasFormErrors(['commission_percent' => 'required']);
+        ->assertHasFormErrors(['fee_piasters' => 'required']);
 
     \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
         ->fillForm([
@@ -202,14 +202,18 @@ test('emergency specialty defaults doctor fee_piasters to 0 while normal special
         ])
         ->assertFormSet([
             'fee_piasters' => '0',
-            'commission_percent' => '50',
         ])
         ->call('create')
         ->assertHasNoFormErrors();
 
     $emDoc = \App\Models\Doctor::query()->where('name', 'د. طوارئ')->firstOrFail();
     expect($emDoc->fee_piasters)->toBe(0)
-        ->and($emDoc->commission_percent)->toBe(50);
+        ->and($emDoc->commission_percent)->toBeNull()
+        ->and($emDoc->effectiveCommissionPercent())->toBe(50);
+
+    // Updating the specialty's percentage immediately applies to all doctors in that specialty
+    $emergencySpec->update(['default_commission_percent' => 60]);
+    expect($emDoc->fresh()->effectiveCommissionPercent())->toBe(60);
 });
 
 test('doctor form defaults all seven weekdays and specialty automatically resolves icon and slug without form fields', function (): void {
@@ -250,7 +254,6 @@ test('doctor form defaults all seven weekdays and specialty automatically resolv
         'specialty_id' => $eyeSpec->id,
         'name' => 'د. عيون افتراضي',
         'fee_piasters' => '300',
-        'commission_percent' => 50,
     ])->call('create')->assertHasNoFormErrors();
 
     $doc = \App\Models\Doctor::query()->where('name', 'د. عيون افتراضي')->firstOrFail();
@@ -275,4 +278,15 @@ test('doctor form defaults all seven weekdays and specialty automatically resolv
         ->and($mon->end_time)->toBe('21:00')
         ->and($mon->slot_minutes)->toBe(15)
         ->and($sun->start_time)->toBe('09:00');
+
+    // Delete button appears and works in both DoctorsTable and SpecialtiesTable
+    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\ListDoctors::class)
+        ->assertTableActionVisible('delete', $doc)
+        ->callTableAction('delete', $doc);
+    expect($doc->fresh()->trashed())->toBeTrue();
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Specialties\Pages\ListSpecialties::class)
+        ->assertTableActionVisible('delete', $eyeSpec)
+        ->callTableAction('delete', $eyeSpec);
+    expect($eyeSpec->fresh()->trashed())->toBeTrue();
 });

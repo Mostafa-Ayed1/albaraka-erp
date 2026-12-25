@@ -22,13 +22,14 @@ class SpecialtyForm
                     ->placeholder('مثال: 250 – 400 ج.م')
                     ->maxLength(80),
                 TextInput::make('default_commission_percent')
-                    ->label('نسبة الطبيب الافتراضية (%) — اختياري')
+                    ->label('نسبة الطبيب (%)')
                     ->numeric()
                     ->nullable()
                     ->minValue(0)
                     ->maxValue(100)
                     ->suffix('%')
-                    ->helperText('مثال: 50 لتخصص الأسنان (50% للطبيب و 50% للمركز بعد خصم التركيبة)'),
+                    ->placeholder('0')
+                    ->helperText('تُحسب نسبة كل أطباء هذا التخصص بناءً على هذه النسبة (مثلاً: 50 لعيادات الأسنان والطوارئ).'),
                 Toggle::make('is_active')
                     ->label('مفعل')
                     ->default(true)

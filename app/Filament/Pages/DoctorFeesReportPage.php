@@ -258,7 +258,7 @@ class DoctorFeesReportPage extends Page
                 $deduction = (int) $row->lab_deduction_piasters;
                 $net = max(0, $gross - $deduction);
                 $due = (int) $row->due_piasters;
-                $configuredPct = $row->doc_commission_percent ?? $row->specialty_commission_percent;
+                $configuredPct = $row->specialty_commission_percent ?? $row->doc_commission_percent;
                 $pct = $configuredPct !== null
                     ? number_format((float) $configuredPct, 2) . '%'
                     : ($net > 0 ? number_format(($due / $net) * 100, 2) . '%' : '0.00%');

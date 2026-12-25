@@ -4,9 +4,14 @@ namespace App\Filament\Resources\Doctors\Tables;
 
 use App\Models\Doctor;
 use App\Support\Money;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -55,8 +60,16 @@ class DoctorsTable
             ])
             ->recordActions([
                 EditAction::make()->label('تعديل'),
-                DeleteAction::make()->label('أرشفة'),
+                DeleteAction::make()->label('حذف'),
+                ForceDeleteAction::make()->label('حذف نهائي'),
                 RestoreAction::make()->label('استعادة'),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()->label('حذف المحدد'),
+                    ForceDeleteBulkAction::make()->label('حذف نهائي للمحدد'),
+                    RestoreBulkAction::make()->label('استعادة المحدد'),
+                ]),
             ]);
     }
 }

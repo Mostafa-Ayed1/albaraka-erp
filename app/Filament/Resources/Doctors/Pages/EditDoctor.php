@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Doctors\Pages;
 
 use App\Filament\Resources\Doctors\DoctorResource;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\RestoreAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditDoctor extends EditRecord
@@ -13,7 +15,9 @@ class EditDoctor extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make()->label('أرشفة'),
+            DeleteAction::make()->label('حذف'),
+            ForceDeleteAction::make()->label('حذف نهائي'),
+            RestoreAction::make()->label('استعادة'),
         ];
     }
 }

@@ -108,6 +108,7 @@ class Specialty extends Model
             'surg' => 'surgical',
             'علاج طبيعي' => 'physical_therapy',
             'physio' => 'physical_therapy',
+            'خدمات' => 'medical_services',
             'تغذية' => 'nutrition',
             'باطنة' => 'stethoscope',
             'جهاز هضمي' => 'stethoscope',

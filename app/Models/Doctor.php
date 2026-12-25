@@ -106,7 +106,9 @@ class Doctor extends Model
 
     public function effectiveCommissionPercent(): ?int
     {
-        return $this->commission_percent ?? $this->specialty?->default_commission_percent;
+        $this->loadMissing('specialty');
+
+        return $this->specialty?->default_commission_percent ?? $this->commission_percent;
     }
 
     public function initials(): string

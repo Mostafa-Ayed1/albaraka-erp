@@ -193,8 +193,12 @@ test('dashboard shows collected, expenses, and external lab payments scoped by w
         allowAdvance: true,
     );
 
-    // 1. WS1 Morning user sees ONLY WS1 Morning (200 collected, 40 expenses, 100 lab, 60 net)
+    // 1. WS1 Morning user sees ONLY WS1 Morning (200 collected, 40 expenses, 100 lab, 60 net) and Dashboard named الرئيسية
     $this->actingAs($ws1MorningUser);
+    $this->get('/admin')
+        ->assertOk()
+        ->assertSee('الرئيسية')
+        ->assertDontSee('لوحة التحكم');
     Livewire::test(StatsOverview::class)
         ->assertSee('المحصّل اليوم')
         ->assertSee('200 ج.م')

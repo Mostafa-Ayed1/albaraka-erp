@@ -2,9 +2,13 @@
 
 namespace App\Filament\Resources\Specialties\Tables;
 
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
 use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
@@ -25,6 +29,12 @@ class SpecialtiesTable
                     ->label('عدد الأطباء')
                     ->counts('doctors')
                     ->sortable(),
+                TextColumn::make('default_commission_percent')
+                    ->label('نسبة الطبيب')
+                    ->formatStateUsing(fn (?int $state): string => ($state ?? 0) . '%')
+                    ->badge()
+                    ->color('info')
+                    ->sortable(),
                 IconColumn::make('is_active')
                     ->label('مفعل')
                     ->boolean(),
@@ -38,8 +48,15 @@ class SpecialtiesTable
             ])
             ->recordActions([
                 EditAction::make()->label('تعديل'),
-                DeleteAction::make()->label('أرشفة'),
+                DeleteAction::make()->label('حذف'),
+                ForceDeleteAction::make()->label('حذف نهائي'),
                 RestoreAction::make()->label('استعادة'),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    DeleteBulkAction::make()->label('حذف المحدد'),
+                    RestoreBulkAction::make()->label('استعادة المحدد'),
+                ]),
             ]);
     }
 }

@@ -29,7 +29,7 @@ class SpecialtyPolicy
 
     public function delete(User $user, Specialty $specialty): bool
     {
-        return $user->can('specialties.manage') && ! $specialty->doctors()->exists();
+        return $user->can('specialties.manage');
     }
 
     public function restore(User $user, Specialty $specialty): bool
@@ -39,6 +39,6 @@ class SpecialtyPolicy
 
     public function forceDelete(User $user, Specialty $specialty): bool
     {
-        return false;
+        return $user->can('specialties.manage') && ! $specialty->doctors()->withTrashed()->exists();
     }
 }
