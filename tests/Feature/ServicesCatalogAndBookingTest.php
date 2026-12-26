@@ -164,7 +164,6 @@ test('reception CreateAppointment calculates multi-service total with general se
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
             'specialty_id' => $internal->id,
             'doctor_id' => $doctor->id,
             'appointment_date' => $today,
@@ -220,7 +219,7 @@ test('emergency booking form hides nurse fee fields because nurses use practitio
     $owner->assignRole('owner');
     $this->actingAs($owner);
 
-    Specialty::query()->create([
+    $emergency = Specialty::query()->create([
         'name' => 'الطوارئ',
         'slug' => 'emergency',
         'default_commission_percent' => 45,
@@ -228,7 +227,8 @@ test('emergency booking form hides nurse fee fields because nurses use practitio
     ]);
 
     Livewire::test(CreateAppointment::class)
-        ->fillForm(['type' => AppointmentType::Emergency->value])
+        ->assertFormFieldDoesNotExist('type')
+        ->fillForm(['specialty_id' => $emergency->id])
         ->assertFormFieldIsHidden('nurse_id')
         ->assertFormFieldIsHidden('nurse_fee_egp');
 });
@@ -277,10 +277,8 @@ test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage 
 
     $today = Carbon::now('Africa/Cairo')->toDateString();
 
-    // Case 1 via Clinic flow: 50 EGP -> 5 EGP nurse / 45 EGP center
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
             'specialty_id' => $nursing->id,
             'doctor_id' => $nursePractitioner->id,
             'appointment_date' => $today,
@@ -293,10 +291,9 @@ test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage 
         ->call('create')
         ->assertHasNoFormErrors();
 
-    // Case 2 via Emergency flow: 120 EGP -> 5 EGP nurse / 115 EGP center
+    // Case 2: 120 EGP -> 5 EGP nurse / 115 EGP center
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Emergency->value,
             'specialty_id' => $nursing->id,
             'doctor_id' => $nursePractitioner->id,
             'appointment_date' => $today,
@@ -498,7 +495,6 @@ test('supplies services are added to the same invoice without granting any docto
     // 1. Clinic booking: 180 exam + 5 * 10 supplies = 230 EGP total; doctor gets 50% of 180 ONLY = 90 EGP
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
             'specialty_id' => $internal->id,
             'doctor_id' => $docInternal->id,
             'appointment_date' => $today,
@@ -525,7 +521,6 @@ test('supplies services are added to the same invoice without granting any docto
     // 2. Supplies ONLY on a nursing practitioner -> fixed 5 EGP fee is NOT granted when only supplies are billed
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
             'specialty_id' => $nursing->id,
             'doctor_id' => $nursePrac->id,
             'appointment_date' => $today,
@@ -548,7 +543,6 @@ test('supplies services are added to the same invoice without granting any docto
     // 3. Nursing procedure + supplies in same invoice -> nurse gets 5 EGP fixed fee, center keeps rest
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
             'specialty_id' => $nursing->id,
             'doctor_id' => $nursePrac->id,
             'appointment_date' => $today,
@@ -573,7 +567,6 @@ test('supplies services are added to the same invoice without granting any docto
     // 4. Emergency procedure (100) + supplies item (30) -> doctor gets 45% of 100 ONLY = 45 EGP, center gets 55 + 30 = 85 EGP
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Emergency->value,
             'specialty_id' => $emergency->id,
             'doctor_id' => $docEmergency->id,
             'appointment_date' => $today,

@@ -58,6 +58,9 @@ class CreateAppointment extends CreateRecord
     /** @var array<int, int> */
     protected array $servicePriceCache = [];
 
+    /** @var array<int, ?Specialty> */
+    protected array $specialtyCache = [];
+
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()
@@ -105,43 +108,6 @@ class CreateAppointment extends CreateRecord
                     ->columnSpanFull()
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
                     ->schema([
-                        Radio::make('type')
-                            ->label('نوع الحجز')
-                            ->options(fn (): array => $this->allowedTypeOptions())
-                            ->default(fn (): string => (string) (array_key_first($this->allowedTypeOptions()) ?? AppointmentType::Clinic->value))
-                            ->inline()
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(function (Set $set, ?string $state): void {
-                                if ($state === AppointmentType::Emergency->value) {
-                                    $emergencySpecId = Specialty::query()
-                                        ->where('is_active', true)
-                                        ->where(fn (Builder $q) => $q->where('slug', 'emergency')->orWhere('name', 'الطوارئ'))
-                                        ->value('id');
-                                    $set('specialty_id', $emergencySpecId);
-                                    $set('doctor_id', null);
-                                } elseif ($state === AppointmentType::Prosthetic->value) {
-                                    $dentalSpecId = Specialty::query()
-                                        ->where('is_active', true)
-                                        ->where(fn (Builder $q) => $q->where('slug', 'dentistry')->orWhere('name', 'like', '%أسنان%'))
-                                        ->value('id');
-                                    if ($dentalSpecId) {
-                                        $set('specialty_id', $dentalSpecId);
-                                    }
-                                    $set('doctor_id', null);
-                                } elseif (in_array($state, [AppointmentType::Lab->value, AppointmentType::Home->value], true)) {
-                                    $labSpecId = Specialty::query()
-                                        ->where('is_active', true)
-                                        ->where(fn (Builder $q) => $q->where('slug', 'maaml')->orWhere('name', 'معمل'))
-                                        ->value('id');
-                                    $set('specialty_id', $labSpecId);
-                                    $set('doctor_id', null);
-                                } else {
-                                    $set('doctor_id', null);
-                                }
-                            })
-                            ->columnSpanFull(),
-
                         TextInput::make('patient_name')
                             ->label('اسم المريض')
                             ->required()
@@ -184,7 +150,34 @@ class CreateAppointment extends CreateRecord
                                         $set('doctor_id', null);
                                     }
                                 }
+                                $spec = $state ? $this->cachedSpecialty((int) $state) : null;
+                                if (! $this->isDentistrySpecialty($spec)) {
+                                    $set('has_prosthetic_lab', false);
+                                }
+                                if (! $this->isLabOrRadiologySpecialty($spec)) {
+                                    $set('is_home_visit', false);
+                                } else {
+                                    $set('doctor_id', null);
+                                }
                             }),
+
+                        Toggle::make('has_prosthetic_lab')
+                            ->label('مرتبط بشركة تركيبات؟')
+                            ->default(false)
+                            ->inline(false)
+                            ->live()
+                            ->visible(fn (Get $get): bool => $this->isDentistrySpecialty(
+                                $this->resolvedSpecialtyFromIds($get('specialty_id'), $get('doctor_id'))
+                            )),
+
+                        Toggle::make('is_home_visit')
+                            ->label('سحب / زيارة منزلية')
+                            ->default(false)
+                            ->inline(false)
+                            ->live()
+                            ->visible(fn (Get $get): bool => $this->isLabOrRadiologySpecialty(
+                                $this->resolvedSpecialtyFromIds($get('specialty_id'), $get('doctor_id'))
+                            )),
 
                         Select::make('doctor_id')
                             ->label(fn (Get $get): string => $this->typeValue($get) === AppointmentType::Emergency->value
@@ -249,7 +242,12 @@ class CreateAppointment extends CreateRecord
                                     ->options(fn (Get $get): array => $this->serviceOptions(
                                         $get('../../specialty_id') ? (int) $get('../../specialty_id') : null,
                                         $get('../../doctor_id') ? (int) $get('../../doctor_id') : null,
-                                        $get('../../type') instanceof AppointmentType ? $get('../../type')->value : $get('../../type'),
+                                        $this->typeValueFromSpecialty(
+                                            $get('../../specialty_id'),
+                                            $get('../../doctor_id'),
+                                            (bool) $get('../../has_prosthetic_lab'),
+                                            (bool) $get('../../is_home_visit'),
+                                        )->value,
                                     ))
                                     ->searchable()
                                     ->optionsLimit(2500)
@@ -502,9 +500,15 @@ class CreateAppointment extends CreateRecord
     {
         /** @var BookingService $bookingService */
         $bookingService = app(BookingService::class);
-        $type = $data['type'] instanceof AppointmentType ? $data['type'] : AppointmentType::from($data['type']);
         $staff = auth()->user();
         $serviceLines = $this->normalizeSubmittedServiceLines($data['service_lines'] ?? []);
+        $specialty = $this->resolvedSpecialtyFromIds($data['specialty_id'] ?? null, $data['doctor_id'] ?? null);
+        $type = $this->typeValueFromSpecialty(
+            $data['specialty_id'] ?? null,
+            $data['doctor_id'] ?? null,
+            (bool) ($data['has_prosthetic_lab'] ?? false),
+            (bool) ($data['is_home_visit'] ?? false),
+        );
 
         $payment = [
             'choice' => $data['payment_choice'] ?? 'full',
@@ -515,10 +519,6 @@ class CreateAppointment extends CreateRecord
             'reference' => $data['reference'] ?? null,
             'note' => $data['payment_note'] ?? null,
         ];
-
-        $specialty = filled($data['specialty_id'] ?? null)
-            ? Specialty::query()->find($data['specialty_id'])
-            : null;
 
         if ($type === AppointmentType::Clinic) {
             $doctor = filled($data['doctor_id'] ?? null)
@@ -886,39 +886,89 @@ class CreateAppointment extends CreateRecord
         return $sum;
     }
 
-    /**
-     * @return array<string, string>
-     */
-    protected function allowedTypeOptions(): array
+    protected function cachedSpecialty(?int $id): ?Specialty
     {
-        $user = auth()->user();
-        $allowedSpecialties = $user?->allowedSpecialtyIds();
-        $canClinics = $allowedSpecialties === null || ! empty($allowedSpecialties);
-        $canEmergency = $user ? $user->canBookEmergencyOnWorkstations() : true;
-        $canLab = $user ? $user->canBookLabOnWorkstations() : true;
-
-        $options = [];
-        if ($canClinics) {
-            $options[AppointmentType::Clinic->value] = AppointmentType::Clinic->getLabel();
-        }
-        if ($canEmergency) {
-            $options[AppointmentType::Emergency->value] = AppointmentType::Emergency->getLabel();
-        }
-        if ($canClinics) {
-            $options[AppointmentType::Prosthetic->value] = AppointmentType::Prosthetic->getLabel();
-        }
-        if ($canLab) {
-            $options[AppointmentType::Lab->value] = AppointmentType::Lab->getLabel();
-            $options[AppointmentType::Home->value] = AppointmentType::Home->getLabel();
+        if (! $id) {
+            return null;
         }
 
-        return $options;
+        if (array_key_exists($id, $this->specialtyCache)) {
+            return $this->specialtyCache[$id];
+        }
+
+        return $this->specialtyCache[$id] = Specialty::query()->find($id, ['id', 'name', 'slug']);
+    }
+
+    protected function resolvedSpecialtyFromIds(mixed $specialtyId, mixed $doctorId): ?Specialty
+    {
+        if (filled($specialtyId)) {
+            return $this->cachedSpecialty((int) $specialtyId);
+        }
+
+        if (filled($doctorId)) {
+            $docSpecId = Doctor::query()->whereKey((int) $doctorId)->value('specialty_id');
+
+            return $docSpecId ? $this->cachedSpecialty((int) $docSpecId) : null;
+        }
+
+        return null;
+    }
+
+    protected function isEmergencySpecialty(?Specialty $specialty): bool
+    {
+        return $specialty !== null && ($specialty->slug === 'emergency' || str_contains($specialty->name, 'طوارئ'));
+    }
+
+    protected function isLabOrRadiologySpecialty(?Specialty $specialty): bool
+    {
+        return $specialty !== null && (
+            in_array($specialty->slug, ['maaml', 'ashaa', 'lab', 'radiology'], true)
+            || str_contains($specialty->name, 'معمل')
+            || str_contains($specialty->name, 'تحاليل')
+            || str_contains($specialty->name, 'أشعة')
+            || str_contains($specialty->name, 'اشعة')
+        );
+    }
+
+    protected function isDentistrySpecialty(?Specialty $specialty): bool
+    {
+        return $specialty !== null && (
+            $specialty->slug === 'dentistry'
+            || str_contains($specialty->name, 'أسنان')
+            || str_contains($specialty->name, 'اسنان')
+        );
+    }
+
+    protected function typeValueFromSpecialty(
+        mixed $specialtyId,
+        mixed $doctorId,
+        bool $hasProstheticLab = false,
+        bool $isHomeVisit = false,
+    ): AppointmentType {
+        $specialty = $this->resolvedSpecialtyFromIds($specialtyId, $doctorId);
+
+        if ($this->isEmergencySpecialty($specialty)) {
+            return AppointmentType::Emergency;
+        }
+
+        if ($this->isLabOrRadiologySpecialty($specialty)) {
+            return $isHomeVisit ? AppointmentType::Home : AppointmentType::Lab;
+        }
+
+        if ($hasProstheticLab) {
+            return AppointmentType::Prosthetic;
+        }
+
+        return AppointmentType::Clinic;
     }
 
     protected function typeValue(Get $get): ?string
     {
-        $type = $get('type');
-
-        return $type instanceof AppointmentType ? $type->value : $type;
+        return $this->typeValueFromSpecialty(
+            $get('specialty_id'),
+            $get('doctor_id'),
+            (bool) $get('has_prosthetic_lab'),
+            (bool) $get('is_home_visit'),
+        )->value;
     }
 }

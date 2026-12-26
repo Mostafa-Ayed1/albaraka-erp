@@ -321,8 +321,8 @@ test('standalone prosthetic appointment can be booked without consultation fee v
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Prosthetic->value,
             'specialty_id' => $doctor->specialty_id,
+            'has_prosthetic_lab' => true,
             'doctor_id' => $doctor->id,
             'appointment_date' => $date,
             'service_lines' => [
@@ -378,7 +378,6 @@ test('walkin lab appointment via CreateAppointment supports internal and externa
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Lab->value,
             'specialty_id' => $labSpec->id,
             'service_lines' => [
                 ['service_id' => $labService->id, 'quantity' => 1],
@@ -451,7 +450,6 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
     Livewire::test(CreateAppointment::class)
         ->assertFormFieldDoesNotExist('supplies_cost_egp')
         ->fillForm([
-            'type' => AppointmentType::Emergency->value,
             'specialty_id' => $spec->id,
             'doctor_id' => $doctor->id,
             'service_lines' => [
@@ -529,7 +527,7 @@ test('reception CreateAppointment books clinic appointments without slot_time an
         ->assertSee('إضافة وطباعة')
         ->assertFormFieldDoesNotExist('slot_time')
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $spec->id,
             'doctor_id' => $doctor->id,
             'appointment_date' => $today,
             'patient_name' => 'مريض أول',
@@ -543,7 +541,7 @@ test('reception CreateAppointment books clinic appointments without slot_time an
 
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $spec->id,
             'doctor_id' => $doctor->id,
             'appointment_date' => $today,
             'patient_name' => 'مريض ثاني',

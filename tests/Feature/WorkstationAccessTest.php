@@ -162,17 +162,17 @@ test('reception user restricted to a workstation only accesses and books its ass
         ->and(AppointmentResource::getEloquentQuery()->pluck('id')->all())->toBe([$dentalAppt->id]);
 
     $component = Livewire::test(CreateAppointment::class)
+        ->assertFormFieldDoesNotExist('type')
         ->assertDontSee('أشعة وتحاليل')
         ->assertDontSee('سحب منزلي')
         ->assertDontSee('طوارئ');
 
     $fields = $component->instance()->form->getFlatFields();
-    expect(array_keys($fields['type']->getOptions()))->toBe([AppointmentType::Clinic->value, AppointmentType::Prosthetic->value])
-        ->and($fields['specialty_id']->getOptions())->toHaveKey($dental->id)->not->toHaveKey($internal->id)
+    expect($fields['specialty_id']->getOptions())->toHaveKey($dental->id)->not->toHaveKey($internal->id)
         ->and($fields['doctor_id']->getOptions())->toHaveKey($dentalDoc->id)->not->toHaveKey($internalDoc->id);
 
     $component->fillForm([
-            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $dental->id,
             'doctor_id' => $dentalDoc->id,
             'appointment_date' => $today,
             'patient_name' => 'مريض جديد أسنان',
@@ -186,7 +186,6 @@ test('reception user restricted to a workstation only accesses and books its ass
     // Unauthorized clinic doctor and unauthorized appointment view are blocked
     Livewire::test(CreateAppointment::class)
         ->fillForm([
-            'type' => AppointmentType::Clinic->value,
             'doctor_id' => $internalDoc->id,
             'appointment_date' => $today,
             'patient_name' => 'تجاوز',
