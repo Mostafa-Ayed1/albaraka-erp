@@ -73,11 +73,12 @@ class ServiceResource extends Resource
                                 if (! $state) {
                                     return;
                                 }
-                                $isGeneral = Specialty::query()
-                                    ->whereKey($state)
-                                    ->where(fn (Builder $q) => $q->where('slug', 'khdmat-aaam')->orWhere('name', 'خدمات عامة'))
-                                    ->exists();
-                                if ($isGeneral) {
+                                $spec = Specialty::query()->find($state, ['id', 'slug', 'name']);
+                                if ($spec && ($spec->slug === 'khdmat-aaam' || $spec->name === 'خدمات عامة')) {
+                                    $set('is_general', true);
+                                }
+                                if ($spec && ($spec->slug === 'supplies' || in_array($spec->name, ['المستلزمات', 'مستلزمات'], true))) {
+                                    $set('is_supplies', true);
                                     $set('is_general', true);
                                 }
                             }),
@@ -100,7 +101,34 @@ class ServiceResource extends Resource
                         Toggle::make('is_general')
                             ->label('خدمة عامة (تضاف تلقائياً مع كل التخصصات)')
                             ->default(false)
-                            ->helperText('أي خدمة تابعة لتخصص «خدمات عامة» أو مفعّل لها هذا الخيار تظهر مع جميع التخصصات في الاستقبال.')
+                            ->helperText('أي خدمة تابعة لتخصص «خدمات عامة» أو «المستلزمات» أو مفعّل لها هذا الخيار تظهر في التخصصات.')
+                            ->disabled(function (Get $get): bool {
+                                if ((bool) $get('is_supplies')) {
+                                    return true;
+                                }
+                                $specId = $get('specialty_id');
+                                if (! $specId) {
+                                    return false;
+                                }
+
+                                return Specialty::query()
+                                    ->whereKey($specId)
+                                    ->where(fn (Builder $q) => $q
+                                        ->whereIn('slug', ['khdmat-aaam', 'supplies'])
+                                        ->orWhereIn('name', ['خدمات عامة', 'المستلزمات', 'مستلزمات']))
+                                    ->exists();
+                            })
+                            ->dehydrated(),
+                        Toggle::make('is_supplies')
+                            ->label('مستلزمات')
+                            ->default(false)
+                            ->live()
+                            ->helperText('أي بند مستلزمات يضاف للفاتورة بسعره ويُستبعد تلقائياً من عمولة الطبيب.')
+                            ->afterStateUpdated(function (Set $set, bool $state): void {
+                                if ($state) {
+                                    $set('is_general', true);
+                                }
+                            })
                             ->disabled(function (Get $get): bool {
                                 $specId = $get('specialty_id');
                                 if (! $specId) {
@@ -109,7 +137,9 @@ class ServiceResource extends Resource
 
                                 return Specialty::query()
                                     ->whereKey($specId)
-                                    ->where(fn (Builder $q) => $q->where('slug', 'khdmat-aaam')->orWhere('name', 'خدمات عامة'))
+                                    ->where(fn (Builder $q) => $q
+                                        ->where('slug', 'supplies')
+                                        ->orWhereIn('name', ['المستلزمات', 'مستلزمات']))
                                     ->exists();
                             })
                             ->dehydrated(),
@@ -147,6 +177,10 @@ class ServiceResource extends Resource
                     ->label('عامة للكل')
                     ->boolean()
                     ->toggleable(),
+                IconColumn::make('is_supplies')
+                    ->label('مستلزمات')
+                    ->boolean()
+                    ->toggleable(),
                 ToggleColumn::make('is_active')
                     ->label('مفعل'),
             ])
@@ -160,6 +194,10 @@ class ServiceResource extends Resource
                     ->label('خدمات عامة')
                     ->trueLabel('عامة لكل التخصصات')
                     ->falseLabel('خاصة بتخصص'),
+                TernaryFilter::make('is_supplies')
+                    ->label('مستلزمات')
+                    ->trueLabel('مستلزمات فقط')
+                    ->falseLabel('خدمات طبية'),
                 TernaryFilter::make('is_active')
                     ->label('الحالة')
                     ->trueLabel('مفعلة')

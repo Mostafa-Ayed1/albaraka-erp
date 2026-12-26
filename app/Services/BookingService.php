@@ -126,29 +126,39 @@ class BookingService
 
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
+                $suppliesFromItems = $resolvedLines !== [] ? $this->sumSuppliesServiceLines($resolvedLines) : 0;
+                $commissionableSubtotal = max(0, $subtotal - $suppliesFromItems);
+
                 $commissionPercent = 0;
                 $fixedFeePiasters = $lockedDoctor?->effectiveFixedFeePiasters();
                 $effectiveSpecialty = $lockedDoctor?->specialty ?? $specialty;
 
-                if ($lockedDoctor !== null && $fixedFeePiasters !== null) {
-                    $doctorShare = min($subtotal, $fixedFeePiasters);
+                if ($lockedDoctor === null || $commissionableSubtotal === 0) {
+                    $split = [
+                        'doctor' => 0,
+                        'center' => $subtotal,
+                    ];
+                } elseif ($fixedFeePiasters !== null) {
+                    $doctorShare = min($commissionableSubtotal, $fixedFeePiasters);
                     $split = [
                         'doctor' => $doctorShare,
                         'center' => max(0, $subtotal - $doctorShare),
                     ];
                 } else {
-                    if ($lockedDoctor !== null) {
-                        $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
-                        if ($commissionPercent === null && $effectiveSpecialty && (
-                            $effectiveSpecialty->slug === 'emergency'
-                            || str_contains($effectiveSpecialty->name, 'طوارئ')
-                        )) {
-                            $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
-                        }
-                        $commissionPercent ??= 0;
+                    $commissionPercent = $lockedDoctor->effectiveCommissionPercent();
+                    if ($commissionPercent === null && $effectiveSpecialty && (
+                        $effectiveSpecialty->slug === 'emergency'
+                        || str_contains($effectiveSpecialty->name, 'طوارئ')
+                    )) {
+                        $commissionPercent = DentalLabService::EMERGENCY_DOCTOR_COMMISSION_PERCENT;
                     }
+                    $commissionPercent ??= 0;
 
-                    $split = $this->calculator->split($subtotal, $commissionPercent);
+                    $commissionSplit = $this->calculator->split($commissionableSubtotal, $commissionPercent);
+                    $split = [
+                        'doctor' => $commissionSplit['doctor'],
+                        'center' => max(0, $subtotal - $commissionSplit['doctor']),
+                    ];
                 }
 
                 $appointment = Appointment::query()->create([
@@ -166,10 +176,11 @@ class BookingService
                     'subtotal_piasters' => $subtotal,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $subtotal,
-                    'consultation_fee_piasters' => $subtotal,
+                    'consultation_fee_piasters' => $commissionableSubtotal,
                     'consultation_commission_percent' => $commissionPercent > 0 ? $commissionPercent : null,
                     'consultation_doctor_share_piasters' => $split['doctor'],
                     'consultation_center_share_piasters' => $split['center'],
+                    'supplies_cost_piasters' => $suppliesFromItems,
                     'doctor_commission_percent' => $commissionPercent > 0 ? $commissionPercent : null,
                     'doctor_share_piasters' => $split['doctor'],
                     'center_share_piasters' => $split['center'],
@@ -350,6 +361,8 @@ class BookingService
                 $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
                 $desc = filled($prostheticDescription) ? trim($prostheticDescription) : 'تركيبة أسنان';
 
+                $suppliesFromItems = $resolvedLines !== [] ? $this->sumSuppliesServiceLines($resolvedLines) : 0;
+
                 $appointment = Appointment::query()->create([
                     'booking_code' => $this->generateUniqueBookingCode(),
                     'type' => AppointmentType::Prosthetic,
@@ -365,6 +378,7 @@ class BookingService
                     'subtotal_piasters' => $prostheticPricePiasters,
                     'home_visit_fee_piasters' => 0,
                     'total_piasters' => $prostheticPricePiasters,
+                    'supplies_cost_piasters' => $suppliesFromItems,
                     'consultation_fee_piasters' => 0,
                     'consultation_commission_percent' => null,
                     'consultation_doctor_share_piasters' => 0,
@@ -500,6 +514,7 @@ class BookingService
                 : null;
 
             $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date, $slotTime);
+            $suppliesFromItems = $resolvedLines !== [] ? $this->sumSuppliesServiceLines($resolvedLines) : 0;
             $split = $this->calculator->calculateEmergency(
                 $totalPricePiasters,
                 $suppliesCostPiasters,
@@ -507,6 +522,7 @@ class BookingService
                 $lockedDoctor !== null,
                 $lockedDoctor?->effectiveCommissionPercent(),
                 $lockedDoctor?->effectiveFixedFeePiasters(),
+                $suppliesFromItems,
             );
 
             $isWalkin = $source === AppointmentSource::Walkin;
@@ -533,7 +549,7 @@ class BookingService
                 'consultation_commission_percent' => null,
                 'consultation_doctor_share_piasters' => 0,
                 'consultation_center_share_piasters' => 0,
-                'supplies_cost_piasters' => $suppliesCostPiasters,
+                'supplies_cost_piasters' => min($totalPricePiasters, $suppliesCostPiasters + $suppliesFromItems),
                 'nurse_fee_piasters' => $nurseFeePiasters,
                 'doctor_commission_percent' => $split['percent'],
                 'doctor_share_piasters' => $split['doctor'],
@@ -692,6 +708,10 @@ class BookingService
                 : Carbon::now(SlotService::TIMEZONE)->format('H:i');
             $holdHours = max(1, Setting::getInt('pending_hold_hours', 12));
 
+            $suppliesFromItems = $resolvedLines !== []
+                ? $this->sumSuppliesServiceLines($resolvedLines)
+                : (int) $services->filter(fn (Service $s): bool => $s->isSuppliesService())->sum('price_piasters');
+
             $appointment = Appointment::query()->create([
                 'booking_code' => $this->generateUniqueBookingCode(),
                 'type' => $type,
@@ -708,6 +728,7 @@ class BookingService
                 'subtotal_piasters' => $subtotal,
                 'home_visit_fee_piasters' => $homeFee,
                 'total_piasters' => $total,
+                'supplies_cost_piasters' => $suppliesFromItems,
                 'paid_piasters' => 0,
                 'payment_status' => PaymentStatus::Unpaid,
                 'preferred_payment_method' => $preferredPaymentMethod?->value,
@@ -918,6 +939,7 @@ class BookingService
         }
 
         $services = Service::query()
+            ->with('specialty:id,name,slug')
             ->whereIn('id', array_values(array_unique(array_column($normalized, 'service_id'))))
             ->where('is_active', true)
             ->get()
@@ -934,6 +956,7 @@ class BookingService
                 'quantity' => $row['quantity'],
                 'unit_price_piasters' => (int) $service->price_piasters,
                 'line_total_piasters' => (int) $service->price_piasters * $row['quantity'],
+                'is_supplies' => $service->isSuppliesService(),
             ];
         }
 
@@ -941,7 +964,7 @@ class BookingService
     }
 
     /**
-     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int}>  $resolvedLines
+     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int, is_supplies?: bool}>  $resolvedLines
      */
     protected function sumServiceLines(array $resolvedLines): int
     {
@@ -949,18 +972,32 @@ class BookingService
     }
 
     /**
-     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int}>  $resolvedLines
+     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int, is_supplies?: bool}>  $resolvedLines
+     */
+    protected function sumSuppliesServiceLines(array $resolvedLines): int
+    {
+        return (int) collect($resolvedLines)
+            ->filter(fn (array $line): bool => (bool) ($line['is_supplies'] ?? false))
+            ->sum('line_total_piasters');
+    }
+
+    /**
+     * @param  array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int, is_supplies?: bool}>  $resolvedLines
      */
     protected function persistServiceItems(Appointment $appointment, array $resolvedLines, ?ItemType $defaultItemType = null): void
     {
         foreach ($resolvedLines as $line) {
             /** @var Service $service */
             $service = $line['service'];
-            $itemType = $defaultItemType ?? ($service->type === ServiceType::Package ? ItemType::Package : ItemType::Lab);
+            $isSupplies = (bool) ($line['is_supplies'] ?? false);
+            $itemType = $isSupplies
+                ? ItemType::Supplies
+                : ($defaultItemType ?? ($service->type === ServiceType::Package ? ItemType::Package : ItemType::Lab));
 
             $appointment->items()->create([
                 'service_id' => $service->id,
                 'item_type' => $itemType,
+                'is_supplies' => $isSupplies,
                 'item_name_snapshot' => $service->name,
                 'unit_price_piasters' => $line['unit_price_piasters'],
                 'quantity' => $line['quantity'],

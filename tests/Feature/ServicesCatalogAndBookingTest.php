@@ -293,7 +293,7 @@ test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage 
         ->call('create')
         ->assertHasNoFormErrors();
 
-    // Case 2 via Emergency flow with supplies: 120 EGP - 20 EGP supplies = 100 EGP net -> 5 EGP nurse / 95 EGP center
+    // Case 2 via Emergency flow: 120 EGP -> 5 EGP nurse / 115 EGP center
     Livewire::test(CreateAppointment::class)
         ->fillForm([
             'type' => AppointmentType::Emergency->value,
@@ -301,7 +301,6 @@ test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage 
             'doctor_id' => $nursePractitioner->id,
             'appointment_date' => $today,
             'service_lines' => [['service_id' => $svcLarge->id, 'quantity' => 1]],
-            'supplies_cost_egp' => '20',
             'patient_name' => 'مريض 2',
             'patient_phone' => '01033334444',
             'payment_choice' => 'full',
@@ -316,7 +315,7 @@ test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage 
         ->and($appts[0]->center_share_piasters)->toBe(4500)
         ->and($appts[0]->doctor_commission_percent)->toBeNull()
         ->and($appts[1]->doctor_share_piasters)->toBe(500)
-        ->and($appts[1]->center_share_piasters)->toBe(9500)
+        ->and($appts[1]->center_share_piasters)->toBe(11500)
         ->and($appts[1]->doctor_commission_percent)->toBeNull();
 
     // Report displays fixed fee label and total due of 10.00 EGP (2 cases * 5 EGP)
@@ -394,4 +393,234 @@ test('AddNursingSpecialtySeeder creates nursing specialty and moves emergency st
             'غيار صغير (تمريض)' => 5000,
         ])
         ->and(Service::query()->where('code', '41')->firstOrFail()->specialty_id)->toBe($emergency->id);
+});
+
+test('supplies services are added to the same invoice without granting any doctor or nursing commission', function (): void {
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(12, 0));
+
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $internal = Specialty::query()->create([
+        'name' => 'الباطنة والجهاز الهضمي',
+        'slug' => 'internal-medicine',
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $nursing = Specialty::query()->create([
+        'name' => 'التمريض',
+        'slug' => 'nursing',
+        'default_commission_percent' => null,
+        'fixed_doctor_fee_piasters' => 500,
+        'is_active' => true,
+    ]);
+    $emergency = Specialty::query()->create([
+        'name' => 'الطوارئ',
+        'slug' => 'emergency',
+        'default_commission_percent' => 45,
+        'is_active' => true,
+    ]);
+
+    $docInternal = Doctor::query()->create([
+        'specialty_id' => $internal->id,
+        'name' => 'د. حسين يوسف',
+        'slug' => 'doc-int-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+    $nursePrac = Doctor::query()->create([
+        'specialty_id' => $nursing->id,
+        'name' => 'م. ابتسام',
+        'slug' => 'nurse-eb-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+    $docEmergency = Doctor::query()->create([
+        'specialty_id' => $emergency->id,
+        'name' => 'د. محمد فهمي',
+        'slug' => 'doc-em-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
+    $exam = Service::query()->create([
+        'specialty_id' => $internal->id,
+        'name' => 'كشف باطنة',
+        'price_piasters' => 18000,
+        'is_active' => true,
+    ]);
+    $nurseCare = Service::query()->create([
+        'specialty_id' => $nursing->id,
+        'name' => 'غيار صغير (تمريض)',
+        'price_piasters' => 5000,
+        'is_active' => true,
+    ]);
+    $emCare = Service::query()->create([
+        'specialty_id' => $emergency->id,
+        'name' => 'غيار صغير',
+        'price_piasters' => 10000,
+        'is_active' => true,
+    ]);
+
+    // Existing supplies item under الطوارئ -> AddSuppliesSpecialtySeeder must move it to المستلزمات (0%) + mark is_supplies & is_general
+    $supplies10 = Service::query()->create([
+        'code' => '95123',
+        'specialty_id' => $emergency->id,
+        'name' => '10 جنيه مستلزمات',
+        'price_piasters' => 1000,
+        'is_active' => true,
+    ]);
+    $supplies30 = Service::query()->create([
+        'code' => '29',
+        'specialty_id' => $emergency->id,
+        'name' => 'مستلزمات غيار صغير',
+        'price_piasters' => 3000,
+        'is_active' => true,
+    ]);
+
+    app(\Database\Seeders\AddSuppliesSpecialtySeeder::class)->run();
+
+    $suppliesSpec = Specialty::query()->where('name', 'المستلزمات')->firstOrFail();
+    expect($suppliesSpec->default_commission_percent)->toBe(0)
+        ->and($supplies10->fresh()->specialty_id)->toBe($suppliesSpec->id)
+        ->and($supplies10->fresh()->is_supplies)->toBeTrue()
+        ->and($supplies10->fresh()->is_general)->toBeTrue();
+
+    // Supplies appear alongside Internal Medicine services even though owned by المستلزمات
+    expect(Service::query()->forSpecialty($internal->id)->pluck('name')->all())
+        ->toContain('كشف باطنة')
+        ->toContain('10 جنيه مستلزمات')
+        ->toContain('مستلزمات غيار صغير');
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    // 1. Clinic booking: 180 exam + 5 * 10 supplies = 230 EGP total; doctor gets 50% of 180 ONLY = 90 EGP
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $internal->id,
+            'doctor_id' => $docInternal->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $exam->id, 'quantity' => 1],
+                ['service_id' => $supplies10->id, 'quantity' => 5],
+            ],
+            'patient_name' => 'مريض باطنة بمستلزمات',
+            'patient_phone' => '01011112222',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $clinicAppt = Appointment::query()->with('items')->latest('id')->firstOrFail();
+    expect($clinicAppt->total_piasters)->toBe(23000)
+        ->and($clinicAppt->supplies_cost_piasters)->toBe(5000)
+        ->and($clinicAppt->doctor_share_piasters)->toBe(9000)
+        ->and($clinicAppt->center_share_piasters)->toBe(14000)
+        ->and($clinicAppt->items)->toHaveCount(2)
+        ->and($clinicAppt->items->firstWhere('service_id', $supplies10->id)?->is_supplies)->toBeTrue();
+
+    // 2. Supplies ONLY on a nursing practitioner -> fixed 5 EGP fee is NOT granted when only supplies are billed
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $nursing->id,
+            'doctor_id' => $nursePrac->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $supplies30->id, 'quantity' => 1],
+            ],
+            'patient_name' => 'مريض مستلزمات فقط',
+            'patient_phone' => '01033334444',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $suppliesOnlyAppt = Appointment::query()->latest('id')->firstOrFail();
+    expect($suppliesOnlyAppt->total_piasters)->toBe(3000)
+        ->and($suppliesOnlyAppt->doctor_share_piasters)->toBe(0)
+        ->and($suppliesOnlyAppt->center_share_piasters)->toBe(3000);
+
+    // 3. Nursing procedure + supplies in same invoice -> nurse gets 5 EGP fixed fee, center keeps rest
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Clinic->value,
+            'specialty_id' => $nursing->id,
+            'doctor_id' => $nursePrac->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $nurseCare->id, 'quantity' => 1],
+                ['service_id' => $supplies30->id, 'quantity' => 1],
+            ],
+            'patient_name' => 'مريض تمريض بمستلزمات',
+            'patient_phone' => '01055556666',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $nurseWithSupplies = Appointment::query()->latest('id')->firstOrFail();
+    expect($nurseWithSupplies->total_piasters)->toBe(8000)
+        ->and($nurseWithSupplies->supplies_cost_piasters)->toBe(3000)
+        ->and($nurseWithSupplies->doctor_share_piasters)->toBe(500)
+        ->and($nurseWithSupplies->center_share_piasters)->toBe(7500);
+
+    // 4. Emergency procedure (100) + supplies item (30) -> doctor gets 45% of 100 ONLY = 45 EGP, center gets 55 + 30 = 85 EGP
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'type' => AppointmentType::Emergency->value,
+            'specialty_id' => $emergency->id,
+            'doctor_id' => $docEmergency->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $emCare->id, 'quantity' => 1],
+                ['service_id' => $supplies30->id, 'quantity' => 1],
+            ],
+            'patient_name' => 'مريض طوارئ بمستلزمات',
+            'patient_phone' => '01077778888',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $emAppt = Appointment::query()->latest('id')->firstOrFail();
+    expect($emAppt->total_piasters)->toBe(13000)
+        ->and($emAppt->supplies_cost_piasters)->toBe(3000)
+        ->and($emAppt->doctor_share_piasters)->toBe(4500)
+        ->and($emAppt->center_share_piasters)->toBe(8500);
+
+    // 5. Receipt prints both services and total cleanly, and DoctorFeesReportPage shows exact deductions (50.00 -> 180.00 net -> 90.00 due)
+    $this->get(route('appointments.receipt', $clinicAppt))
+        ->assertOk()
+        ->assertSee('كشف باطنة')
+        ->assertSee('10 جنيه مستلزمات')
+        ->assertSee('230.00');
+
+    Livewire::test(\App\Filament\Pages\DoctorFeesReportPage::class)
+        ->assertOk()
+        ->assertSee('د. حسين يوسف')
+        ->assertSee('230.00')
+        ->assertSee('50.00')
+        ->assertSee('180.00')
+        ->assertSee('90.00')
+        ->assertSee('د. محمد فهمي')
+        ->assertSee('130.00')
+        ->assertSee('45.00');
+
+    // Reception form no longer has supplies_cost_egp dropdown and shows clean "(مستلزمات)" label without doctor-percentage text
+    $createComp = Livewire::test(CreateAppointment::class)
+        ->assertFormFieldDoesNotExist('supplies_cost_egp')
+        ->fillForm(['specialty_id' => $internal->id]);
+
+    $createComp->assertDontSee('بدون نسبة للطبيب');
+    $serviceSelect = collect($createComp->instance()->form->getFlatFields())
+        ->first(fn ($field, $key): bool => str_ends_with((string) $key, 'service_id'));
+    expect($serviceSelect)->not->toBeNull()
+        ->and($serviceSelect->getOptions()[$supplies10->id] ?? null)->toBe('10 جنيه مستلزمات — 10 ج.م (مستلزمات) [95123]');
 });

@@ -48,14 +48,15 @@ class CommissionCalculator
         bool $hasDoctor,
         ?int $doctorPercent = null,
         ?int $fixedDoctorFeePiasters = null,
+        int $billedSuppliesPiasters = 0,
     ): array {
-        $net = max(0, $totalPricePiasters - $suppliesCostPiasters - $nurseFeePiasters);
+        $net = max(0, $totalPricePiasters - $suppliesCostPiasters - $billedSuppliesPiasters - $nurseFeePiasters);
 
         if (! $hasDoctor) {
             return [
                 'net' => $net,
                 'doctor' => 0,
-                'center' => $net,
+                'center' => $net + $billedSuppliesPiasters,
                 'percent' => null,
             ];
         }
@@ -66,7 +67,7 @@ class CommissionCalculator
             return [
                 'net' => $net,
                 'doctor' => $doctorShare,
-                'center' => max(0, $net - $doctorShare),
+                'center' => max(0, $net - $doctorShare) + $billedSuppliesPiasters,
                 'percent' => null,
             ];
         }
@@ -77,7 +78,7 @@ class CommissionCalculator
         return [
             'net' => $net,
             'doctor' => $split['doctor'],
-            'center' => $split['center'],
+            'center' => $split['center'] + $billedSuppliesPiasters,
             'percent' => $effectivePercent,
         ];
     }
@@ -100,10 +101,11 @@ class CommissionCalculator
         int $partnerCostPiasters,
         int $nurseFeePiasters,
         int $procedurePercent,
+        int $suppliesCostPiasters = 0,
     ): array {
         $consultSplit = $this->split($consultFeePiasters, $consultPercent);
 
-        $procedureNet = max(0, $invoiceTotalPiasters - $consultFeePiasters - $partnerCostPiasters - $nurseFeePiasters);
+        $procedureNet = max(0, $invoiceTotalPiasters - $consultFeePiasters - $partnerCostPiasters - $nurseFeePiasters - $suppliesCostPiasters);
         $procedureSplit = $this->split($procedureNet, $procedurePercent);
 
         return [
@@ -111,9 +113,9 @@ class CommissionCalculator
             'consult_center' => $consultSplit['center'],
             'procedure_net' => $procedureNet,
             'procedure_doctor' => $procedureSplit['doctor'],
-            'procedure_center' => $procedureSplit['center'],
+            'procedure_center' => $procedureSplit['center'] + $suppliesCostPiasters,
             'total_doctor' => $consultSplit['doctor'] + $procedureSplit['doctor'],
-            'total_center' => $consultSplit['center'] + $procedureSplit['center'],
+            'total_center' => $consultSplit['center'] + $procedureSplit['center'] + $suppliesCostPiasters,
         ];
     }
 }

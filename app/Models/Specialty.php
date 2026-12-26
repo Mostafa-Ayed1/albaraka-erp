@@ -111,6 +111,8 @@ class Specialty extends Model
             'physio' => 'physical_therapy',
             'تمريض' => 'medical_services',
             'nursing' => 'medical_services',
+            'مستلزمات' => 'medical_services',
+            'supplies' => 'medical_services',
             'خدمات' => 'medical_services',
             'تغذية' => 'nutrition',
             'باطنة' => 'stethoscope',

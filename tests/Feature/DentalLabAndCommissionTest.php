@@ -433,21 +433,31 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
         'type' => ServiceType::Clinic,
         'specialty_id' => $spec->id,
         'name' => 'غيار وخياطة جرح',
-        'price_piasters' => 50000,
+        'price_piasters' => 40000,
+        'is_active' => true,
+    ]);
+    $suppliesService = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $spec->id,
+        'name' => 'مستلزمات غيار وخياطة',
+        'price_piasters' => 10000,
+        'is_supplies' => true,
+        'is_general' => true,
         'is_active' => true,
     ]);
 
     $date = Carbon::now('Africa/Cairo')->toDateString();
 
     Livewire::test(CreateAppointment::class)
+        ->assertFormFieldDoesNotExist('supplies_cost_egp')
         ->fillForm([
             'type' => AppointmentType::Emergency->value,
             'specialty_id' => $spec->id,
             'doctor_id' => $doctor->id,
             'service_lines' => [
                 ['service_id' => $emergencyService->id, 'quantity' => 1],
+                ['service_id' => $suppliesService->id, 'quantity' => 1],
             ],
-            'supplies_cost_egp' => '100',
             'appointment_date' => $date,
             'patient_name' => 'محمود سعيد',
             'patient_phone' => '01055556666',
@@ -465,20 +475,20 @@ test('emergency clinic deducts supplies cost first and splits remaining 50/50 be
         ->and($appt->supplies_cost_piasters)->toBe(10000)
         ->and($appt->doctor_commission_percent)->toBe(50)
         ->and($appt->doctor_share_piasters)->toBe(20000) // 50% of (500 - 100)
-        ->and($appt->center_share_piasters)->toBe(20000); // 50% of (500 - 100)
+        ->and($appt->center_share_piasters)->toBe(30000); // 200 center + 100 billed supplies
 
-    // Adjusting supplies cost updates 50/50 shares cleanly
+    // Adjusting additional supplies cost updates 50/50 shares cleanly (+100 manual on top of 100 billed supplies = 200 supplies, net 300 -> 150 doctor)
     $settled = app(DentalLabService::class)->applyEmergencySettlement(
         $appt,
         50000,
-        20000, // supplies raised to 200 EGP -> net 300 -> 150 each
+        10000,
         $doctor,
         $owner,
     );
 
     expect($settled->supplies_cost_piasters)->toBe(20000)
         ->and($settled->doctor_share_piasters)->toBe(15000)
-        ->and($settled->center_share_piasters)->toBe(15000);
+        ->and($settled->center_share_piasters)->toBe(25000);
 
     // Doctor fees report shows supplies deduction & updated due
     Livewire::test(\App\Filament\Pages\DoctorFeesReportPage::class)

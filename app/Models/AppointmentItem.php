@@ -12,6 +12,7 @@ class AppointmentItem extends Model
         'appointment_id',
         'service_id',
         'item_type',
+        'is_supplies',
         'item_name_snapshot',
         'unit_price_piasters',
         'quantity',
@@ -22,6 +23,7 @@ class AppointmentItem extends Model
     {
         return [
             'item_type' => ItemType::class,
+            'is_supplies' => 'boolean',
             'unit_price_piasters' => 'integer',
             'quantity' => 'integer',
             'line_total_piasters' => 'integer',

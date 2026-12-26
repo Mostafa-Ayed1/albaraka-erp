@@ -12,6 +12,7 @@ enum ItemType: string implements HasLabel, HasColor
     case Prosthetic = 'prosthetic';
     case Package = 'package';
     case Lab = 'lab';
+    case Supplies = 'supplies';
 
     public function getLabel(): string
     {
@@ -21,6 +22,7 @@ enum ItemType: string implements HasLabel, HasColor
             self::Prosthetic => 'تركيبة أسنان',
             self::Package => 'باقة',
             self::Lab => 'أشعة / تحليل',
+            self::Supplies => 'مستلزمات',
         };
     }
 
@@ -32,6 +34,7 @@ enum ItemType: string implements HasLabel, HasColor
             self::Prosthetic => 'warning',
             self::Package => 'info',
             self::Lab => 'gray',
+            self::Supplies => 'warning',
         };
     }
 }

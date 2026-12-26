@@ -23,6 +23,7 @@ class Service extends Model
         'is_featured' => false,
         'is_active' => true,
         'is_general' => false,
+        'is_supplies' => false,
     ];
 
     protected $fillable = [
@@ -40,18 +41,21 @@ class Service extends Model
         'is_featured',
         'is_active',
         'is_general',
+        'is_supplies',
     ];
 
     protected static function booted(): void
     {
         static::saving(function (self $service): void {
             if ($service->specialty_id !== null) {
-                $isGeneralSpecialty = Specialty::query()
-                    ->whereKey($service->specialty_id)
-                    ->where(fn (Builder $q) => $q->where('slug', 'khdmat-aaam')->orWhere('name', 'خدمات عامة'))
-                    ->exists();
+                $spec = Specialty::query()->find($service->specialty_id, ['id', 'slug', 'name']);
 
-                if ($isGeneralSpecialty) {
+                if ($spec && ($spec->slug === 'khdmat-aaam' || $spec->name === 'خدمات عامة')) {
+                    $service->is_general = true;
+                }
+
+                if ($spec && ($spec->slug === 'supplies' || in_array($spec->name, ['المستلزمات', 'مستلزمات'], true))) {
+                    $service->is_supplies = true;
                     $service->is_general = true;
                 }
             }
@@ -70,12 +74,27 @@ class Service extends Model
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
             'is_general' => 'boolean',
+            'is_supplies' => 'boolean',
         ];
     }
 
     public function specialty(): BelongsTo
     {
         return $this->belongsTo(Specialty::class);
+    }
+
+    public function isSuppliesService(): bool
+    {
+        if ($this->is_supplies) {
+            return true;
+        }
+
+        $this->loadMissing('specialty');
+
+        return $this->specialty !== null && (
+            $this->specialty->slug === 'supplies'
+            || in_array($this->specialty->name, ['المستلزمات', 'مستلزمات'], true)
+        );
     }
 
     public function scopeForSpecialty(Builder $query, ?int $specialtyId): Builder
@@ -96,15 +115,19 @@ class Service extends Model
         );
 
         if ($isLabOrRadiology) {
-            return $query->where('specialty_id', $specialtyId);
+            return $query->where(function (Builder $q) use ($specialtyId): void {
+                $q->where('specialty_id', $specialtyId)
+                    ->orWhere('is_supplies', true);
+            });
         }
 
         return $query->where(function (Builder $q) use ($specialtyId): void {
             $q->where('specialty_id', $specialtyId)
                 ->orWhere('is_general', true)
+                ->orWhere('is_supplies', true)
                 ->orWhereHas('specialty', fn (Builder $sq) => $sq
-                    ->where('slug', 'khdmat-aaam')
-                    ->orWhere('name', 'خدمات عامة'));
+                    ->whereIn('slug', ['khdmat-aaam', 'supplies'])
+                    ->orWhereIn('name', ['خدمات عامة', 'المستلزمات', 'مستلزمات']));
         });
     }
 

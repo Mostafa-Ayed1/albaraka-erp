@@ -187,12 +187,13 @@ class DentalLabService
 
             $consultFee = $consultationFeePiasters ?? ($locked->doctor_id ? $locked->consultation_fee_piasters : 0);
             $consultFee = max(0, $consultFee);
+            $suppliesCost = max(0, (int) $locked->supplies_cost_piasters);
 
             $procedureAmount = max(0, $invoiceTotalPiasters - $consultFee);
             $cleanZeroReason = $zeroCostReason !== null ? trim($zeroCostReason) : null;
 
             // Prevent silent zero-cost prosthetic leak: require cost > 0 OR explicit recorded zero-cost confirmation
-            if ($labMode === null && $procedureAmount > 0 && $partnerCostPiasters === 0) {
+            if ($labMode === null && max(0, $procedureAmount - $suppliesCost) > 0 && $partnerCostPiasters === 0) {
                 if (! $explicitZeroCost || blank($cleanZeroReason)) {
                     throw ValidationException::withMessages([
                         'prosthetic_cost' => 'حدد شركة التركيبات وتكلفة الشراء، أو فعّل التأكيد الصريح بأن التكلفة صفر مع كتابة السبب.',
@@ -200,9 +201,9 @@ class DentalLabService
                 }
             }
 
-            if ($consultFee + $partnerCostPiasters + $nurseFeePiasters > $invoiceTotalPiasters) {
+            if ($consultFee + $partnerCostPiasters + $nurseFeePiasters + $suppliesCost > $invoiceTotalPiasters) {
                 throw ValidationException::withMessages([
-                    'prosthetic_cost' => 'مجموع الكشف وتكلفة الجهة الخارجية وأجر الممرضة أكبر من إجمالي الفاتورة.',
+                    'prosthetic_cost' => 'مجموع الكشف والمستلزمات وتكلفة الجهة الخارجية وأجر الممرضة أكبر من إجمالي الفاتورة.',
                 ]);
             }
 
@@ -218,6 +219,7 @@ class DentalLabService
                 $partnerCostPiasters,
                 $nurseFeePiasters,
                 $procedureCommissionPercent,
+                $suppliesCost,
             );
             $consultDocShare = $splits['consult_doctor'];
             $consultCenterShare = $splits['consult_center'];
@@ -421,6 +423,10 @@ class DentalLabService
                 $locked->doctor_id = $doctor->id;
             }
 
+            $billedSupplies = (int) $locked->items()
+                ->where(fn ($q) => $q->where('is_supplies', true)->orWhere('item_type', ItemType::Supplies->value))
+                ->sum('line_total_piasters');
+
             $emSplit = $this->calculator->calculateEmergency(
                 $invoiceTotalPiasters,
                 $suppliesCostPiasters,
@@ -428,6 +434,7 @@ class DentalLabService
                 $locked->doctor_id !== null,
                 $locked->doctor?->effectiveCommissionPercent(),
                 $locked->doctor?->effectiveFixedFeePiasters(),
+                $billedSupplies,
             );
             $hasDoctor = $locked->doctor_id !== null;
             $doctorShare = $emSplit['doctor'];
@@ -453,7 +460,7 @@ class DentalLabService
                 'prosthetic_cost_piasters' => 0,
                 'explicit_zero_cost' => false,
                 'zero_cost_reason' => null,
-                'supplies_cost_piasters' => $suppliesCostPiasters,
+                'supplies_cost_piasters' => min($invoiceTotalPiasters, $suppliesCostPiasters + $billedSupplies),
                 'nurse_id' => $nurseFeePiasters > 0 ? $nurse?->id : null,
                 'nurse_fee_piasters' => $nurseFeePiasters,
                 'doctor_commission_percent' => $hasDoctor ? $emSplit['percent'] : null,

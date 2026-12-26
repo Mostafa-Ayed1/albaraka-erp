@@ -252,7 +252,7 @@ class CreateAppointment extends CreateRecord
                                         $get('../../type') instanceof AppointmentType ? $get('../../type')->value : $get('../../type'),
                                     ))
                                     ->searchable()
-                                    ->optionsLimit(1200)
+                                    ->optionsLimit(2500)
                                     ->placeholder('اختر الخدمة...')
                                     ->live()
                                     ->columnSpan(['default' => 12, 'md' => 7]),
@@ -284,27 +284,6 @@ class CreateAppointment extends CreateRecord
                                     ->columnSpan(['default' => 6, 'md' => 3]),
                             ]),
 
-                        Select::make('supplies_cost_egp')
-                            ->label('مبلغ المستلزمات المخصوم أولاً (ج.م)')
-                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
-                            ->searchable()
-                            ->optionsLimit(1500)
-                            ->default('0')
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
-                            ->live()
-                            ->rules([
-                                fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
-                                    if ($this->typeValue($get) !== AppointmentType::Emergency->value) {
-                                        return;
-                                    }
-                                    $total = $this->calculateTotalPiasters($get);
-                                    $supplies = Money::toPiasters($value ?? 0);
-                                    if ($total > 0 && $supplies > $total) {
-                                        $fail('مبلغ المستلزمات أكبر من إجمالي السعر.');
-                                    }
-                                },
-                            ]),
-
                         Select::make('nurse_id')
                             ->label('الممرضة (اختياري)')
                             ->options(fn (): array => Employee::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
@@ -325,22 +304,23 @@ class CreateAppointment extends CreateRecord
                             ->live(),
 
                         Placeholder::make('emergency_split_preview')
-                            ->label('توزيع الطوارئ (بعد خصم المستلزمات)')
+                            ->label('توزيع الطوارئ')
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Emergency->value)
                             ->content(function (Get $get): HtmlString {
                                 $total = $this->calculateTotalPiasters($get);
-                                $supplies = min($total, max(0, Money::toPiasters($get('supplies_cost_egp') ?? 0)));
+                                $billedSupplies = $this->calculateSuppliesPiasters($get);
                                 $docId = $get('doctor_id');
                                 $doc = $docId ? Doctor::query()->with('specialty')->find($docId) : null;
                                 $docPercent = $doc?->effectiveCommissionPercent();
                                 $docFixed = $doc?->effectiveFixedFeePiasters();
                                 $split = app(CommissionCalculator::class)->calculateEmergency(
                                     $total,
-                                    $supplies,
+                                    0,
                                     0,
                                     $doc !== null,
                                     $docPercent,
                                     $docFixed,
+                                    $billedSupplies,
                                 );
 
                                 $docLabel = $docFixed !== null
@@ -593,7 +573,7 @@ class CreateAppointment extends CreateRecord
                 $data['patient_name'],
                 $data['patient_phone'],
                 0,
-                Money::toPiasters($data['supplies_cost_egp'] ?? 0),
+                0,
                 null,
                 AppointmentSource::Walkin,
                 $data['notes'] ?? null,
@@ -769,24 +749,28 @@ class CreateAppointment extends CreateRecord
             ->forSpecialty($effectiveSpecialtyId)
             ->when(
                 $effectiveSpecialtyId === null && $isLabMode,
-                fn (Builder $q) => $q->where('is_general', false),
+                fn (Builder $q) => $q->where(fn (Builder $sub) => $sub->where('is_general', false)->orWhere('is_supplies', true)),
             )
+            ->orderByRaw('CASE WHEN is_supplies = 1 THEN 1 ELSE 0 END ASC')
             ->orderByRaw("CASE WHEN code LIKE 'er-%' OR code LIKE 'LAB-%' OR code LIKE 'SUR-%' OR code LIKE 'home-%' THEN 1 ELSE 0 END ASC")
             ->when($effectiveSpecialtyId !== null, fn (Builder $q) => $q->orderByRaw('CASE WHEN specialty_id = ? THEN 0 ELSE 1 END ASC', [$effectiveSpecialtyId]))
             ->orderBy('name')
             ->orderBy('price_piasters')
-            ->get(['id', 'code', 'specialty_id', 'name', 'price_piasters', 'is_general']);
+            ->get(['id', 'code', 'specialty_id', 'name', 'price_piasters', 'is_general', 'is_supplies']);
 
         $options = [];
         foreach ($services as $s) {
             $this->servicePriceCache[$s->id] = (int) $s->price_piasters;
 
+            $isSupplies = (bool) $s->is_supplies;
             $isGeneral = (bool) $s->is_general
                 || $s->specialty?->slug === 'khdmat-aaam'
                 || $s->specialty?->name === 'خدمات عامة';
 
             $label = "{$s->name} — " . Money::format($s->price_piasters);
-            if ($effectiveSpecialtyId !== null && $isGeneral && $s->specialty_id !== $effectiveSpecialtyId) {
+            if ($isSupplies && $s->specialty_id !== $effectiveSpecialtyId) {
+                $label .= ' (مستلزمات)';
+            } elseif ($effectiveSpecialtyId !== null && $isGeneral && $s->specialty_id !== $effectiveSpecialtyId) {
                 $label .= ' (خدمات عامة)';
             } elseif ($effectiveSpecialtyId === null && $s->specialty) {
                 $label .= " ({$s->specialty->name})";
@@ -799,6 +783,46 @@ class CreateAppointment extends CreateRecord
         }
 
         return $this->serviceOptionsCache[$cacheKey] = $options;
+    }
+
+    protected function calculateSuppliesPiasters(Get $get): int
+    {
+        $rawLines = $get('service_lines') ?? [];
+        if (! is_array($rawLines)) {
+            return 0;
+        }
+
+        $serviceIds = collect($rawLines)
+            ->pluck('service_id')
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($serviceIds === []) {
+            return 0;
+        }
+
+        $suppliesIds = Service::query()
+            ->whereIn('id', $serviceIds)
+            ->where('is_supplies', true)
+            ->pluck('id')
+            ->flip();
+
+        $sum = 0;
+        foreach ($rawLines as $row) {
+            if (! is_array($row) || blank($row['service_id'] ?? null)) {
+                continue;
+            }
+            $sid = (int) $row['service_id'];
+            if ($suppliesIds->has($sid)) {
+                $qty = max(1, (int) ($row['quantity'] ?? 1));
+                $sum += $this->servicePricePiasters($sid) * $qty;
+            }
+        }
+
+        return $sum;
     }
 
     protected function servicePricePiasters(int $serviceId): int
