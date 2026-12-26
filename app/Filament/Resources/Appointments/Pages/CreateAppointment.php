@@ -148,6 +148,7 @@ class CreateAppointment extends CreateRecord
                                     $docSpec = Doctor::query()->whereKey($docId)->value('specialty_id');
                                     if ((string) $docSpec !== (string) $state) {
                                         $set('doctor_id', null);
+                                        $docId = null;
                                     }
                                 }
                                 $spec = $state ? $this->cachedSpecialty((int) $state) : null;
@@ -156,8 +157,15 @@ class CreateAppointment extends CreateRecord
                                 }
                                 if (! $this->isLabOrRadiologySpecialty($spec)) {
                                     $set('is_home_visit', false);
-                                } else {
-                                    $set('doctor_id', null);
+                                } elseif (! $docId && $state) {
+                                    $docIds = Doctor::query()
+                                        ->where('specialty_id', (int) $state)
+                                        ->where('is_available', true)
+                                        ->limit(2)
+                                        ->pluck('id');
+                                    if ($docIds->count() === 1) {
+                                        $set('doctor_id', $docIds->first());
+                                    }
                                 }
                             }),
 
@@ -185,12 +193,27 @@ class CreateAppointment extends CreateRecord
                                 : 'الطبيب')
                             ->options(function (Get $get): array {
                                 $specialtyId = $get('specialty_id');
-                                $allowed = auth()->user()?->allowedSpecialtyIds();
+                                $user = auth()->user();
+                                $allowed = $user?->allowedSpecialtyIds();
+                                $effectiveAllowed = $allowed;
+                                if ($effectiveAllowed !== null) {
+                                    if ($user?->canBookEmergencyOnWorkstations()) {
+                                        $emId = Specialty::query()->where('slug', 'emergency')->orWhere('name', 'الطوارئ')->value('id');
+                                        if ($emId) {
+                                            $effectiveAllowed[] = (int) $emId;
+                                        }
+                                    }
+                                    if ($user?->canBookLabOnWorkstations()) {
+                                        $labIds = Specialty::query()->whereIn('slug', ['maaml', 'ashaa'])->orWhereIn('name', ['معمل', 'أشعة'])->pluck('id')->map(fn ($id): int => (int) $id)->all();
+                                        $effectiveAllowed = array_merge($effectiveAllowed, $labIds);
+                                    }
+                                    $effectiveAllowed = array_values(array_unique($effectiveAllowed));
+                                }
 
                                 return Doctor::query()
                                     ->with('specialty')
                                     ->where('is_available', true)
-                                    ->when($allowed !== null, fn (Builder $q) => $q->whereIn('specialty_id', empty($allowed) ? [0] : $allowed))
+                                    ->when($effectiveAllowed !== null, fn (Builder $q) => $q->whereIn('specialty_id', empty($effectiveAllowed) ? [0] : $effectiveAllowed))
                                     ->when($specialtyId, fn (Builder $q) => $q->where('specialty_id', $specialtyId))
                                     ->orderBy('name')
                                     ->get()
@@ -208,11 +231,6 @@ class CreateAppointment extends CreateRecord
                                     ->all();
                             })
                             ->searchable()
-                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [
-                                AppointmentType::Clinic->value,
-                                AppointmentType::Prosthetic->value,
-                                AppointmentType::Emergency->value,
-                            ], true))
                             ->required(fn (Get $get): bool => in_array($this->typeValue($get), [
                                     AppointmentType::Clinic->value,
                                     AppointmentType::Prosthetic->value,
@@ -380,52 +398,6 @@ class CreateAppointment extends CreateRecord
                             ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && (bool) $get('explicit_zero_cost'))
                             ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && (bool) $get('explicit_zero_cost'))
                             ->maxLength(255),
-
-                        Radio::make('lab_mode')
-                            ->label('نوع الأشعة / المعمل (25% للدكتور / 75% للمركز)')
-                            ->options([
-                                'internal' => 'أشعة / معمل داخلي (25% للدكتور / 75% للمركز)',
-                                'external' => 'أشعة / معمل خارجي (خصم التكلفة الخارجية أولاً ثم 25% / 75%)',
-                            ])
-                            ->inline()
-                            ->default('internal')
-                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
-                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true))
-                            ->live()
-                            ->columnSpanFull(),
-
-                        Select::make('lab_doctor_id')
-                            ->label('الطبيب المحوِّل / المشارك (25%)')
-                            ->options(fn (): array => Doctor::query()->where('is_available', true)->orderBy('name')->pluck('name', 'id')->all())
-                            ->searchable()
-                            ->preload()
-                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)),
-
-                        Select::make('external_lab_id')
-                            ->label('مركز الأشعة / المعمل الخارجي')
-                            ->options(fn (): array => DentalLab::query()
-                                ->where('is_active', true)
-                                ->where('kind', PartnerKind::ExternalLab->value)
-                                ->orderBy('name')
-                                ->pluck('name', 'id')
-                                ->all())
-                            ->searchable()
-                            ->preload()
-                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
-                                && $get('lab_mode') === 'external')
-                            ->required(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
-                                && $get('lab_mode') === 'external'
-                                && Money::toPiasters($get('external_cost_egp')) > 0),
-
-                        Select::make('external_cost_egp')
-                            ->label('تكلفة الجهة الخارجية (ج.م)')
-                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
-                            ->searchable()
-                            ->optionsLimit(1500)
-                            ->default('0')
-                            ->visible(fn (Get $get): bool => in_array($this->typeValue($get), [AppointmentType::Lab->value, AppointmentType::Home->value], true)
-                                && $get('lab_mode') === 'external')
-                            ->live(),
 
                         TextInput::make('address')
                             ->label('العنوان (للسحب المنزلي)')
@@ -639,7 +611,15 @@ class CreateAppointment extends CreateRecord
             ]);
         }
 
-        $appointment = $bookingService->createLab(
+        $doctor = filled($data['doctor_id'] ?? null)
+            ? Doctor::query()->find($data['doctor_id'])
+            : null;
+
+        if ($staff && $doctor && ! $staff->canBookLabOnWorkstations() && ! $staff->canAccessDoctor($doctor)) {
+            throw new AuthorizationException('هذا الجهاز غير مصرح له بالحجز لهذا الطبيب.');
+        }
+
+        return $bookingService->createLab(
             $type,
             [],
             $data['appointment_date'],
@@ -654,27 +634,7 @@ class CreateAppointment extends CreateRecord
             null,
             null,
             $serviceLines,
-        );
-
-        $labMode = $data['lab_mode'] ?? 'internal';
-        $externalLab = $labMode === 'external' && filled($data['external_lab_id'] ?? null)
-            ? DentalLab::query()->find($data['external_lab_id'])
-            : null;
-        $referringDoctor = filled($data['lab_doctor_id'] ?? null)
-            ? Doctor::query()->find($data['lab_doctor_id'])
-            : null;
-
-        return app(DentalLabService::class)->applyLabSettlement(
-            $appointment,
-            $appointment->total_piasters,
-            $labMode,
-            $externalLab,
-            Money::toPiasters($data['external_cost_egp'] ?? 0),
-            null,
-            $referringDoctor,
-            auth()->user(),
-            0,
-            0,
+            $doctor,
         );
     }
 

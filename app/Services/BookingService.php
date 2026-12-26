@@ -634,6 +634,7 @@ class BookingService
         ?PaymentMethod $preferredPaymentMethod = null,
         ?string $paymentReferenceNote = null,
         array $serviceLines = [],
+        ?Doctor $doctor = null,
     ): Appointment {
         if (! in_array($type, [AppointmentType::Lab, AppointmentType::Home], true)) {
             throw ValidationException::withMessages([
@@ -692,7 +693,13 @@ class BookingService
             $staff,
             $preferredPaymentMethod,
             $paymentReferenceNote,
+            $doctor,
         ): Appointment {
+            /** @var ?Doctor $lockedDoctor */
+            $lockedDoctor = $doctor
+                ? Doctor::query()->with('specialty')->whereKey($doctor->id)->lockForUpdate()->firstOrFail()
+                : null;
+
             $subtotal = match (true) {
                 $resolvedLines !== [] => $this->sumServiceLines($resolvedLines),
                 $services->isNotEmpty() => (int) $services->sum('price_piasters'),
@@ -712,6 +719,24 @@ class BookingService
                 ? $this->sumSuppliesServiceLines($resolvedLines)
                 : (int) $services->filter(fn (Service $s): bool => $s->isSuppliesService())->sum('price_piasters');
 
+            $commissionable = max(0, $subtotal - $suppliesFromItems);
+            $doctorPercent = null;
+            $doctorShare = 0;
+            $centerShare = $total;
+
+            if ($lockedDoctor !== null && $commissionable > 0) {
+                $fixedFee = $lockedDoctor->effectiveFixedFeePiasters();
+                if ($fixedFee !== null) {
+                    $doctorShare = min($commissionable, $fixedFee);
+                    $centerShare = max(0, $total - $doctorShare);
+                } else {
+                    $doctorPercent = $lockedDoctor->effectiveCommissionPercent() ?? DentalLabService::LAB_DOCTOR_COMMISSION_PERCENT;
+                    $split = $this->calculator->split($commissionable, $doctorPercent);
+                    $doctorShare = $split['doctor'];
+                    $centerShare = max(0, $total - $doctorShare);
+                }
+            }
+
             $appointment = Appointment::query()->create([
                 'booking_code' => $this->generateUniqueBookingCode(),
                 'type' => $type,
@@ -720,15 +745,19 @@ class BookingService
                 'patient_id' => $patient->id,
                 'patient_name' => $cleanName,
                 'patient_phone' => $normalizedPhone,
-                'doctor_id' => null,
+                'doctor_id' => $lockedDoctor?->id,
+                'lab_mode' => $lockedDoctor ? 'internal' : null,
                 'address' => $type === AppointmentType::Home ? $cleanAddress : null,
                 'appointment_date' => $date,
                 'slot_time' => $effectiveSlot,
-                'queue_number' => $this->lifecycle->nextQueueNumber($date, null, $type),
+                'queue_number' => $this->lifecycle->nextQueueNumber($date, $lockedDoctor, $type),
                 'subtotal_piasters' => $subtotal,
                 'home_visit_fee_piasters' => $homeFee,
                 'total_piasters' => $total,
                 'supplies_cost_piasters' => $suppliesFromItems,
+                'doctor_commission_percent' => $doctorPercent,
+                'doctor_share_piasters' => $doctorShare,
+                'center_share_piasters' => $centerShare,
                 'paid_piasters' => 0,
                 'payment_status' => PaymentStatus::Unpaid,
                 'preferred_payment_method' => $preferredPaymentMethod?->value,
@@ -778,7 +807,7 @@ class BookingService
                 ])
                 ->log('created_appointment');
 
-            return $appointment->fresh(['items', 'payments']);
+            return $appointment->fresh(['doctor', 'items', 'payments']);
         });
 
         if ($source === AppointmentSource::Website) {

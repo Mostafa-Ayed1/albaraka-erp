@@ -354,17 +354,23 @@ test('standalone prosthetic appointment can be booked without consultation fee v
     expect($lab->fresh()->balance_piasters)->toBe(200000);
 });
 
-test('walkin lab appointment via CreateAppointment supports internal and external lab with 25/75 split', function (): void {
+test('walkin lab appointment via CreateAppointment uses lab specialty doctor and service prices without external or referring doctor fields', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('owner');
     $this->actingAs($owner);
 
-    $doctor = makeDentalDoctor(25000);
     $labSpec = Specialty::query()->create([
         'name' => 'معمل',
         'slug' => 'maaml',
         'default_commission_percent' => 25,
         'is_active' => true,
+    ]);
+    $labDoctor = Doctor::query()->create([
+        'specialty_id' => $labSpec->id,
+        'name' => 'د. محمد جمال',
+        'slug' => 'doc-lab-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
     ]);
     $labService = Service::query()->create([
         'type' => ServiceType::Clinic,
@@ -373,19 +379,19 @@ test('walkin lab appointment via CreateAppointment supports internal and externa
         'price_piasters' => 100000,
         'is_active' => true,
     ]);
-    $externalLab = DentalLab::query()->create(['kind' => PartnerKind::ExternalLab, 'name' => 'معمل المختبر', 'is_active' => true]);
     $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
 
     Livewire::test(CreateAppointment::class)
+        ->assertFormFieldDoesNotExist('lab_mode')
+        ->assertFormFieldDoesNotExist('lab_doctor_id')
+        ->assertFormFieldDoesNotExist('external_lab_id')
+        ->assertFormFieldDoesNotExist('external_cost_egp')
         ->fillForm([
             'specialty_id' => $labSpec->id,
+            'doctor_id' => $labDoctor->id,
             'service_lines' => [
                 ['service_id' => $labService->id, 'quantity' => 1],
             ],
-            'lab_mode' => 'external',
-            'lab_doctor_id' => $doctor->id,
-            'external_lab_id' => $externalLab->id,
-            'external_cost_egp' => '600',
             'appointment_date' => $date,
             'patient_name' => 'نورا',
             'patient_phone' => '01022223333',
@@ -398,14 +404,12 @@ test('walkin lab appointment via CreateAppointment supports internal and externa
     $appt = \App\Models\Appointment::query()->latest('id')->firstOrFail();
 
     expect($appt->type)->toBe(AppointmentType::Lab)
-        ->and($appt->lab_mode)->toBe('external')
-        ->and($appt->doctor_id)->toBe($doctor->id)
+        ->and($appt->lab_mode)->toBe('internal')
+        ->and($appt->doctor_id)->toBe($labDoctor->id)
         ->and($appt->total_piasters)->toBe(100000)
-        ->and($appt->prosthetic_cost_piasters)->toBe(60000)
-        ->and($appt->doctor_share_piasters)->toBe(10000) // 25% of (1000 - 600)
-        ->and($appt->center_share_piasters)->toBe(30000); // 75% of (1000 - 600)
-
-    expect($externalLab->fresh()->balance_piasters)->toBe(60000);
+        ->and($appt->doctor_commission_percent)->toBe(25)
+        ->and($appt->doctor_share_piasters)->toBe(25000) // 25% of 1000
+        ->and($appt->center_share_piasters)->toBe(75000); // 75% of 1000
 });
 
 test('emergency clinic deducts supplies cost first and splits remaining 50/50 between doctor and center', function (): void {

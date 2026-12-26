@@ -616,4 +616,25 @@ test('supplies services are added to the same invoice without granting any docto
         ->first(fn ($field, $key): bool => str_ends_with((string) $key, 'service_id'));
     expect($serviceSelect)->not->toBeNull()
         ->and($serviceSelect->getOptions()[$supplies10->id] ?? null)->toBe('10 جنيه مستلزمات — 10 ج.م (مستلزمات) [95123]');
+
+    // Selecting Lab specialty auto-selects its sole lab doctor cleanly without internal/external or referring doctor UI
+    $labSpec = Specialty::query()->create([
+        'name' => 'معمل',
+        'slug' => 'maaml',
+        'default_commission_percent' => 25,
+        'is_active' => true,
+    ]);
+    $labDoc = Doctor::query()->create([
+        'specialty_id' => $labSpec->id,
+        'name' => 'د. محمد جمال',
+        'slug' => 'doc-lab-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
+    Livewire::test(CreateAppointment::class)
+        ->assertFormFieldDoesNotExist('lab_mode')
+        ->assertFormFieldDoesNotExist('lab_doctor_id')
+        ->fillForm(['specialty_id' => $labSpec->id])
+        ->assertFormSet(['doctor_id' => $labDoc->id]);
 });
