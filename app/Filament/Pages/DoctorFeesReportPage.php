@@ -3,8 +3,11 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\DentalLabTransactionKind;
+use App\Enums\PartnerKind;
 use App\Enums\WorkShift;
 use App\Models\Appointment;
+use App\Models\DentalLabTransaction;
 use App\Models\Doctor;
 use App\Models\Specialty;
 use App\Models\Workstation;
@@ -217,7 +220,13 @@ class DoctorFeesReportPage extends Page
         [$from, $to] = $this->resolvedDateRange();
         $workstation = $this->resolvedWorkstation();
 
-        return Appointment::query()
+        $fromUtc = Carbon::parse($from, 'Africa/Cairo')->startOfDay()->utc();
+        $toUtc = Carbon::parse($to, 'Africa/Cairo')->endOfDay()->utc();
+        $wsSpecialtyIds = $workstation
+            ? $workstation->specialties()->pluck('specialties.id')->map(fn ($id): int => (int) $id)->all()
+            : [];
+
+        $apptRows = Appointment::query()
             ->join('doctors', 'doctors.id', '=', 'appointments.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
@@ -253,15 +262,107 @@ class DoctorFeesReportPage extends Page
                 'specialties.default_commission_percent',
                 'specialties.fixed_doctor_fee_piasters'
             )
-            ->orderByDesc('due_piasters')
-            ->get()
-            ->map(function ($row): array {
-                $gross = (int) $row->gross_piasters;
-                $deduction = (int) $row->lab_deduction_piasters;
+            ->get();
+
+        $externalPayments = DentalLabTransaction::query()
+            ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
+            ->join('doctors', 'doctors.id', '=', 'dental_lab_transactions.doctor_id')
+            ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
+            ->where('dental_lab_transactions.kind', DentalLabTransactionKind::Payment->value)
+            ->where('dental_labs.kind', PartnerKind::ExternalLab->value)
+            ->whereNotNull('dental_lab_transactions.doctor_id')
+            ->whereBetween('dental_lab_transactions.occurred_at', [$fromUtc, $toUtc])
+            ->when($workstation !== null, function (Builder $q) use ($workstation, $wsSpecialtyIds): void {
+                $q->where(function (Builder $sub) use ($workstation, $wsSpecialtyIds): void {
+                    if (! empty($wsSpecialtyIds)) {
+                        $sub->whereIn('doctors.specialty_id', $wsSpecialtyIds);
+                    }
+                    if ($workstation->allow_lab) {
+                        $sub->orWhere(function (Builder $labDoc): void {
+                            $labDoc->whereIn('specialties.slug', ['maaml', 'ashaa', 'lab', 'radiology'])
+                                ->orWhere('specialties.name', 'like', '%معمل%')
+                                ->orWhere('specialties.name', 'like', '%أشعة%')
+                                ->orWhere('specialties.name', 'like', '%اشعة%');
+                        });
+                    }
+                    if (empty($wsSpecialtyIds) && ! $workstation->allow_lab) {
+                        $sub->whereRaw('1 = 0');
+                    }
+                });
+            })
+            ->when($this->specialtyId !== '', fn (Builder $q) => $q->where('doctors.specialty_id', (int) $this->specialtyId))
+            ->when($this->doctorId !== '', fn (Builder $q) => $q->where('doctors.id', (int) $this->doctorId))
+            ->when(trim($this->search) !== '', function (Builder $q): void {
+                $term = '%' . trim($this->search) . '%';
+                $q->where(function (Builder $sub) use ($term): void {
+                    $sub->where('doctors.name', 'like', $term)
+                        ->orWhere('specialties.name', 'like', $term);
+                });
+            })
+            ->get([
+                'doctors.id as doctor_id',
+                'doctors.name as doctor_name',
+                'doctors.commission_percent as doc_commission_percent',
+                'specialties.name as specialty_name',
+                'specialties.default_commission_percent as specialty_commission_percent',
+                'specialties.fixed_doctor_fee_piasters as specialty_fixed_fee_piasters',
+                'dental_lab_transactions.amount_piasters',
+                'dental_lab_transactions.occurred_at',
+            ]);
+
+        if ($shiftFilter !== null) {
+            $externalPayments = $externalPayments->filter(
+                fn ($tx): bool => WorkShift::fromCarbon(Carbon::parse($tx->occurred_at)) === $shiftFilter,
+            );
+        }
+
+        $buckets = [];
+        foreach ($apptRows as $row) {
+            $docId = (int) $row->doctor_id;
+            $buckets[$docId] = [
+                'doctor_id' => $docId,
+                'doctor_name' => $row->doctor_name,
+                'specialty_name' => $row->specialty_name ?? '—',
+                'doc_commission_percent' => $row->doc_commission_percent,
+                'specialty_commission_percent' => $row->specialty_commission_percent,
+                'specialty_fixed_fee_piasters' => $row->specialty_fixed_fee_piasters,
+                'gross_piasters' => (int) $row->gross_piasters,
+                'lab_deduction_piasters' => (int) $row->lab_deduction_piasters,
+                'due_piasters' => (int) $row->due_piasters,
+            ];
+        }
+
+        foreach ($externalPayments as $tx) {
+            $docId = (int) $tx->doctor_id;
+            if (! isset($buckets[$docId])) {
+                $buckets[$docId] = [
+                    'doctor_id' => $docId,
+                    'doctor_name' => $tx->doctor_name,
+                    'specialty_name' => $tx->specialty_name ?? '—',
+                    'doc_commission_percent' => $tx->doc_commission_percent,
+                    'specialty_commission_percent' => $tx->specialty_commission_percent,
+                    'specialty_fixed_fee_piasters' => $tx->specialty_fixed_fee_piasters,
+                    'gross_piasters' => 0,
+                    'lab_deduction_piasters' => 0,
+                    'due_piasters' => 0,
+                ];
+            }
+
+            $amount = (int) $tx->amount_piasters;
+            $deduction25 = intdiv(($amount * 25) + 50, 100);
+
+            $buckets[$docId]['lab_deduction_piasters'] += $amount;
+            $buckets[$docId]['due_piasters'] -= $deduction25;
+        }
+
+        return collect($buckets)
+            ->map(function (array $row): array {
+                $gross = (int) $row['gross_piasters'];
+                $deduction = (int) $row['lab_deduction_piasters'];
                 $net = max(0, $gross - $deduction);
-                $due = (int) $row->due_piasters;
-                $fixedFee = $row->specialty_fixed_fee_piasters !== null ? (int) $row->specialty_fixed_fee_piasters : null;
-                $configuredPct = $row->specialty_commission_percent ?? $row->doc_commission_percent;
+                $due = (int) $row['due_piasters'];
+                $fixedFee = $row['specialty_fixed_fee_piasters'] !== null ? (int) $row['specialty_fixed_fee_piasters'] : null;
+                $configuredPct = $row['specialty_commission_percent'] ?? $row['doc_commission_percent'];
 
                 if ($fixedFee !== null && $fixedFee > 0) {
                     $pct = 'ثابت ' . Money::format($fixedFee) . ' / حالة';
@@ -272,9 +373,9 @@ class DoctorFeesReportPage extends Page
                 }
 
                 return [
-                    'doctor_id' => (int) $row->doctor_id,
-                    'doctor_name' => $row->doctor_name,
-                    'specialty_name' => $row->specialty_name ?? '—',
+                    'doctor_id' => $row['doctor_id'],
+                    'doctor_name' => $row['doctor_name'],
+                    'specialty_name' => $row['specialty_name'],
                     'gross_piasters' => $gross,
                     'lab_deduction_piasters' => $deduction,
                     'net_piasters' => $net,
@@ -282,6 +383,8 @@ class DoctorFeesReportPage extends Page
                     'due_piasters' => $due,
                 ];
             })
+            ->sortByDesc('due_piasters')
+            ->values()
             ->all();
     }
 

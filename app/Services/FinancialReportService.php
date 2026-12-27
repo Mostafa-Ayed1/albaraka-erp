@@ -117,6 +117,8 @@ class FinancialReportService
 
         $partnerTxs = DentalLabTransaction::query()
             ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
+            ->leftJoin('doctors', 'doctors.id', '=', 'dental_lab_transactions.doctor_id')
+            ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->whereBetween('dental_lab_transactions.occurred_at', [$fromUtc, $toUtc])
             ->when($workstation !== null, function (Builder $q) use ($workstation, $wsSpecialtyIds, $wsUserIds): void {
                 $q->where(function (Builder $sub) use ($workstation, $wsSpecialtyIds, $wsUserIds): void {
@@ -125,6 +127,12 @@ class FinancialReportService
                         $sub->orWhere(function (Builder $docSub) use ($wsSpecialtyIds): void {
                             $docSub->whereNull('dental_lab_transactions.appointment_id')
                                 ->whereHas('doctor', fn (Builder $dq) => $dq->whereIn('specialty_id', $wsSpecialtyIds));
+                        });
+                    }
+                    if ($workstation->allow_lab) {
+                        $sub->orWhere(function (Builder $labSub): void {
+                            $labSub->whereNull('dental_lab_transactions.appointment_id')
+                                ->where('dental_labs.kind', PartnerKind::ExternalLab->value);
                         });
                     }
                     if (! empty($wsUserIds)) {
@@ -142,6 +150,9 @@ class FinancialReportService
                 'dental_lab_transactions.kind as tx_kind',
                 'dental_lab_transactions.amount_piasters',
                 'dental_lab_transactions.occurred_at',
+                'dental_lab_transactions.doctor_id',
+                'doctors.name as doctor_name',
+                'specialties.name as specialty_name',
             ]);
 
         $salaryPays = EmployeePayroll::query()
@@ -265,7 +276,15 @@ class FinancialReportService
                 : DentalLabTransactionKind::from((string) $tx->tx_kind);
             if ($txKind === DentalLabTransactionKind::Payment) {
                 $sKey = WorkShift::fromCarbon(Carbon::parse($tx->occurred_at))->value;
-                $shiftsData[$sKey]['partner_payments_piasters'] += (int) $tx->amount_piasters;
+                $amount = (int) $tx->amount_piasters;
+                $shiftsData[$sKey]['partner_payments_piasters'] += $amount;
+
+                $pKind = $tx->partner_kind instanceof PartnerKind ? $tx->partner_kind->value : (string) $tx->partner_kind;
+                if ($pKind === PartnerKind::ExternalLab->value && $tx->doctor_id !== null) {
+                    $deduction25 = intdiv(($amount * 25) + 50, 100);
+                    $shiftsData[$sKey]['doctor_share_piasters'] -= $deduction25;
+                    $shiftsData[$sKey]['center_share_piasters'] -= ($amount - $deduction25);
+                }
             }
         }
 
@@ -482,6 +501,37 @@ class FinancialReportService
             $doctorBuckets[$docId]['procedure_doc_piasters'] += (int) ($appt->doctor_share_piasters - $appt->consultation_doctor_share_piasters);
             $doctorBuckets[$docId]['total_doc_piasters'] += (int) $appt->doctor_share_piasters;
             $doctorBuckets[$docId]['total_center_piasters'] += (int) $appt->center_share_piasters;
+        }
+
+        // Deduct 25% of external lab payments recorded for a lab doctor from that doctor's fees
+        foreach ($filteredPartnerTxs as $tx) {
+            $txKind = $tx->tx_kind instanceof DentalLabTransactionKind
+                ? $tx->tx_kind
+                : DentalLabTransactionKind::from((string) $tx->tx_kind);
+            $pKind = $tx->partner_kind instanceof PartnerKind ? $tx->partner_kind->value : (string) $tx->partner_kind;
+
+            if ($txKind !== DentalLabTransactionKind::Payment || $pKind !== PartnerKind::ExternalLab->value || $tx->doctor_id === null) {
+                continue;
+            }
+
+            $docId = (int) $tx->doctor_id;
+            $doctorBuckets[$docId] ??= [
+                'doctor_id' => $docId,
+                'doctor_name' => $tx->doctor_name,
+                'specialty_name' => $tx->specialty_name ?? '—',
+                'cases_count' => 0,
+                'consult_doc_piasters' => 0,
+                'procedure_doc_piasters' => 0,
+                'total_doc_piasters' => 0,
+                'total_center_piasters' => 0,
+            ];
+
+            $amount = (int) $tx->amount_piasters;
+            $deduction25 = intdiv(($amount * 25) + 50, 100);
+
+            $doctorBuckets[$docId]['procedure_doc_piasters'] -= $deduction25;
+            $doctorBuckets[$docId]['total_doc_piasters'] -= $deduction25;
+            $doctorBuckets[$docId]['total_center_piasters'] -= ($amount - $deduction25);
         }
 
         $doctorRows = collect($doctorBuckets)

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\DentalLabTransactionKind;
+use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
 use App\Models\DentalLab;
 use App\Models\DentalLabTransaction;
@@ -15,6 +16,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
@@ -57,6 +59,21 @@ class ExternalPaymentsPage extends Page
     public function mount(): void
     {
         $this->paymentDate = Carbon::now('Africa/Cairo')->toDateString();
+    }
+
+    public function updatedDentalLabId(): void
+    {
+        if ($this->dentalLabId === '' || $this->doctorId !== '') {
+            return;
+        }
+
+        $lab = DentalLab::query()->find((int) $this->dentalLabId);
+        if ($lab && $lab->kind === PartnerKind::ExternalLab) {
+            $soleLabDoctorId = $this->resolveSoleLabDoctorId();
+            if ($soleLabDoctorId !== null) {
+                $this->doctorId = (string) $soleLabDoctorId;
+            }
+        }
     }
 
     /**
@@ -138,6 +155,23 @@ class ExternalPaymentsPage extends Page
         $method = PaymentMethod::tryFrom($this->paymentMethod) ?? PaymentMethod::Cash;
         $doctor = $this->doctorId !== '' ? Doctor::query()->find((int) $this->doctorId) : null;
 
+        if ($lab->kind === PartnerKind::ExternalLab && $doctor === null) {
+            $soleLabDoctorId = $this->resolveSoleLabDoctorId();
+            if ($soleLabDoctorId !== null) {
+                $doctor = Doctor::query()->find($soleLabDoctorId);
+            } else {
+                $hasLabDoctors = Doctor::query()
+                    ->where('is_available', true)
+                    ->whereHas('specialty', fn (Builder $q) => $q->whereIn('slug', ['maaml', 'ashaa'])->orWhere('name', 'like', '%معمل%'))
+                    ->exists();
+                if ($hasLabDoctors) {
+                    $this->addError('doctorId', 'اختر دكتور المعمل لخصم 25% من أتعابه.');
+
+                    return;
+                }
+            }
+        }
+
         $dateStr = $this->paymentDate !== '' ? $this->paymentDate : Carbon::now('Africa/Cairo')->toDateString();
         $nowCairo = Carbon::now('Africa/Cairo');
         $occurredAt = $dateStr === $nowCairo->toDateString()
@@ -180,5 +214,16 @@ class ExternalPaymentsPage extends Page
             ->title('تم حفظ الدفعة وتسجيلها في سجل المدفوعات بنجاح')
             ->success()
             ->send();
+    }
+
+    private function resolveSoleLabDoctorId(): ?int
+    {
+        $ids = Doctor::query()
+            ->where('is_available', true)
+            ->whereHas('specialty', fn (Builder $q) => $q->where('slug', 'maaml')->orWhere('name', 'معمل'))
+            ->limit(2)
+            ->pluck('id');
+
+        return $ids->count() === 1 ? (int) $ids->first() : null;
     }
 }

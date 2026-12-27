@@ -80,3 +80,122 @@ test('external payments page is accessible by all roles and records lab and pros
 
     expect($prostheticCompany->fresh()->total_paid_piasters)->toBe(15000);
 });
+
+it('deducts 25% of external lab payments from the linked lab doctor fees and auto-selects sole lab doctor', function (): void {
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $labSpecialty = Specialty::query()->create([
+        'name' => 'معمل',
+        'slug' => 'lab-only',
+        'default_commission_percent' => 25,
+        'is_active' => true,
+        'sort_order' => 1,
+    ]);
+
+    $labDoctor = Doctor::query()->create([
+        'specialty_id' => $labSpecialty->id,
+        'name' => 'د. معمل وحيد',
+        'slug' => 'lab-sole-doc',
+        'title' => 'أخصائي تحاليل',
+        'bio' => 'اختبار',
+        'fee_piasters' => 0,
+        'commission_percent' => 25,
+        'is_available' => true,
+    ]);
+
+    $patient = \App\Models\Patient::query()->create([
+        'name' => 'مريض تحاليل',
+        'phone' => '01099887766',
+    ]);
+
+    $now = now('Africa/Cairo');
+    $appointment = \App\Models\Appointment::query()->create([
+        'booking_code' => 'LAB-TEST-01',
+        'type' => \App\Enums\AppointmentType::Lab,
+        'source' => \App\Enums\AppointmentSource::Walkin,
+        'status' => \App\Enums\AppointmentStatus::Visited,
+        'patient_id' => $patient->id,
+        'doctor_id' => $labDoctor->id,
+        'patient_name' => $patient->name,
+        'patient_phone' => $patient->phone,
+        'appointment_date' => $now->toDateString(),
+        'slot_time' => $now->format('H:i'),
+        'queue_number' => 1,
+        'subtotal_piasters' => 100000,
+        'total_piasters' => 100000,
+        'doctor_commission_percent' => 25,
+        'doctor_share_piasters' => 25000,
+        'center_share_piasters' => 75000,
+        'paid_piasters' => 100000,
+        'payment_status' => \App\Enums\PaymentStatus::Paid,
+        'preferred_payment_method' => PaymentMethod::Cash,
+        'visited_at' => $now->copy()->utc(),
+    ]);
+
+    \App\Models\Payment::create([
+        'appointment_id' => $appointment->id,
+        'kind' => \App\Enums\PaymentKind::Payment,
+        'amount_piasters' => 100000,
+        'method' => \App\Enums\PaymentMethod::Cash,
+        'paid_at' => $now->copy()->utc(),
+        'received_by' => $owner->id,
+    ]);
+
+    $externalLab = \App\Models\DentalLab::create([
+        'name' => 'معمل الشفاء الخارجي',
+        'kind' => \App\Enums\PartnerKind::ExternalLab,
+        'is_active' => true,
+    ]);
+
+    \Livewire\Livewire::test(\App\Filament\Pages\ExternalPaymentsPage::class)
+        ->set('dentalLabId', (string) $externalLab->id)
+        ->assertSet('doctorId', (string) $labDoctor->id)
+        ->set('amountEgp', '400')
+        ->set('paymentMethod', 'cash')
+        ->set('paymentDate', $now->toDateString())
+        ->call('save')
+        ->assertHasNoErrors();
+
+    /** @var \App\Filament\Pages\DoctorFeesReportPage $feesPage */
+    $feesPage = app(\App\Filament\Pages\DoctorFeesReportPage::class);
+    $feesPage->fromDate = $now->toDateString();
+    $feesPage->toDate = $now->toDateString();
+
+    $rows = $feesPage->getRowsProperty();
+    expect($rows)->toHaveCount(1);
+
+    $row = $rows[0];
+    expect($row['doctor_id'])->toBe($labDoctor->id);
+    expect($row['gross_piasters'])->toBe(100000);
+    expect($row['lab_deduction_piasters'])->toBe(40000);
+    expect($row['net_piasters'])->toBe(60000);
+    expect($row['due_piasters'])->toBe(15000);
+
+    $summary = app(\App\Services\FinancialReportService::class)->summarize($now->toDateString(), $now->toDateString());
+    expect($summary['doctors']['total_doctor_share_piasters'])->toBe(15000);
+    expect($summary['partners']['external_lab_paid_piasters'])->toBe(40000);
+    expect($summary['net']['net_after_all_piasters'])->toBe(45000);
+
+    // Next-day standalone external lab payment (0 appointments that day) still shows -25% deduction
+    $tomorrow = $now->copy()->addDay();
+    app(\App\Services\DentalLabService::class)->recordLabPayment(
+        lab: $externalLab,
+        amountPiasters: 40000,
+        method: PaymentMethod::Cash,
+        reference: null,
+        description: 'دفعة مستقلة',
+        by: $owner,
+        doctor: $labDoctor,
+        occurredAt: $tomorrow,
+        allowAdvance: true,
+    );
+
+    $feesPage->fromDate = $tomorrow->toDateString();
+    $feesPage->toDate = $tomorrow->toDateString();
+    $nextDayRows = $feesPage->getRowsProperty();
+    expect($nextDayRows)->toHaveCount(1);
+    expect($nextDayRows[0]['lab_deduction_piasters'])->toBe(40000);
+    expect($nextDayRows[0]['due_piasters'])->toBe(-10000);
+});
