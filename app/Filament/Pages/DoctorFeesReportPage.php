@@ -282,7 +282,7 @@ class DoctorFeesReportPage extends Page
             ->join('doctors', 'doctors.id', '=', 'dental_lab_transactions.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('dental_lab_transactions.kind', DentalLabTransactionKind::Payment->value)
-            ->whereIn('dental_labs.kind', [PartnerKind::ExternalLab->value, PartnerKind::Prosthetic->value])
+            ->where('dental_labs.kind', PartnerKind::ExternalLab->value)
             ->whereNotNull('dental_lab_transactions.doctor_id')
             ->whereBetween('dental_lab_transactions.occurred_at', [$fromUtc, $toUtc])
             ->when($uidFilter !== null, fn (Builder $q) => $q->where('dental_lab_transactions.recorded_by', $uidFilter))

@@ -200,7 +200,7 @@ it('deducts 25% of external lab payments from the linked lab doctor fees and aut
     expect($nextDayRows[0]['due_piasters'])->toBe(-10000);
 });
 
-it('deducts 100% of prosthetic payments from the linked doctor fees and requires a doctor when multiple dentists exist', function (): void {
+it('does not deduct prosthetic company payments from doctor fees because prosthetic cost is already deducted on the invoice', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('owner');
     $this->actingAs($owner);
@@ -208,7 +208,7 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
     $dentalSpecialty = Specialty::query()->create([
         'name' => 'الأسنان',
         'slug' => 'dentistry-test-' . uniqid(),
-        'default_commission_percent' => 50,
+        'default_commission_percent' => 45,
         'is_active' => true,
         'sort_order' => 1,
     ]);
@@ -218,7 +218,6 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
         'name' => 'د. أسنان أول',
         'slug' => 'dent-one-' . uniqid(),
         'fee_piasters' => 20000,
-        'commission_percent' => 50,
         'is_available' => true,
     ]);
 
@@ -227,7 +226,6 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
         'name' => 'د. أسنان ثان',
         'slug' => 'dent-two-' . uniqid(),
         'fee_piasters' => 20000,
-        'commission_percent' => 50,
         'is_available' => true,
     ]);
 
@@ -237,9 +235,10 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
     ]);
 
     $now = now('Africa/Cairo');
+    // 7000 EGP invoice - 2000 EGP prosthetic cost = 5000 EGP net -> 45% = 2250 EGP doctor / 2750 EGP center
     $appointment = \App\Models\Appointment::query()->create([
         'booking_code' => 'PROS-TEST-01',
-        'type' => \App\Enums\AppointmentType::Clinic,
+        'type' => \App\Enums\AppointmentType::Prosthetic,
         'source' => \App\Enums\AppointmentSource::Walkin,
         'status' => \App\Enums\AppointmentStatus::Visited,
         'patient_id' => $patient->id,
@@ -249,12 +248,13 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
         'appointment_date' => $now->toDateString(),
         'slot_time' => $now->format('H:i'),
         'queue_number' => 1,
-        'subtotal_piasters' => 200000,
-        'total_piasters' => 200000,
-        'doctor_commission_percent' => 50,
-        'doctor_share_piasters' => 100000,
-        'center_share_piasters' => 100000,
-        'paid_piasters' => 200000,
+        'subtotal_piasters' => 700000,
+        'total_piasters' => 700000,
+        'prosthetic_cost_piasters' => 200000,
+        'doctor_commission_percent' => 45,
+        'doctor_share_piasters' => 225000,
+        'center_share_piasters' => 275000,
+        'paid_piasters' => 700000,
         'payment_status' => \App\Enums\PaymentStatus::Paid,
         'preferred_payment_method' => PaymentMethod::Cash,
         'visited_at' => $now->copy()->utc(),
@@ -263,7 +263,7 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
     \App\Models\Payment::create([
         'appointment_id' => $appointment->id,
         'kind' => \App\Enums\PaymentKind::Payment,
-        'amount_piasters' => 200000,
+        'amount_piasters' => 700000,
         'method' => PaymentMethod::Cash,
         'paid_at' => $now->copy()->utc(),
         'received_by' => $owner->id,
@@ -275,21 +275,11 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
         'is_active' => true,
     ]);
 
-    // When multiple dentists exist, omitting doctorId fails validation
+    // Paying a prosthetic company succeeds without requiring a doctor and does not deduct from doctor fees even if a doctor is linked
     Livewire::test(ExternalPaymentsPage::class)
         ->set('dentalLabId', (string) $prostheticCompany->id)
         ->assertSet('doctorId', '')
-        ->set('amountEgp', '600')
-        ->set('paymentMethod', PaymentMethod::Cash->value)
-        ->set('paymentDate', $now->toDateString())
-        ->call('save')
-        ->assertHasErrors(['doctorId']);
-
-    // Selecting dentistOne records payment and deducts 100% (600 EGP) from dentistOne's fees
-    Livewire::test(ExternalPaymentsPage::class)
-        ->set('dentalLabId', (string) $prostheticCompany->id)
-        ->set('doctorId', (string) $dentistOne->id)
-        ->set('amountEgp', '600')
+        ->set('amountEgp', '2000')
         ->set('paymentMethod', PaymentMethod::Cash->value)
         ->set('paymentDate', $now->toDateString())
         ->call('save')
@@ -303,14 +293,14 @@ it('deducts 100% of prosthetic payments from the linked doctor fees and requires
     $rows = $feesPage->getRowsProperty();
     expect($rows)->toHaveCount(1);
     expect($rows[0]['doctor_id'])->toBe($dentistOne->id);
-    expect($rows[0]['gross_piasters'])->toBe(200000);
-    expect($rows[0]['lab_deduction_piasters'])->toBe(60000);
-    expect($rows[0]['net_piasters'])->toBe(140000);
-    expect($rows[0]['due_piasters'])->toBe(40000);
+    expect($rows[0]['gross_piasters'])->toBe(700000);
+    expect($rows[0]['lab_deduction_piasters'])->toBe(200000);
+    expect($rows[0]['net_piasters'])->toBe(500000);
+    expect($rows[0]['due_piasters'])->toBe(225000);
 
     $summary = app(\App\Services\FinancialReportService::class)->summarize($now->toDateString(), $now->toDateString());
-    expect($summary['doctors']['total_doctor_share_piasters'])->toBe(40000);
-    expect($summary['doctors']['total_center_share_piasters'])->toBe(100000);
-    expect($summary['partners']['prosthetic_paid_piasters'])->toBe(60000);
-    expect($summary['net']['net_after_all_piasters'])->toBe(100000);
+    expect($summary['doctors']['total_doctor_share_piasters'])->toBe(225000);
+    expect($summary['doctors']['total_center_share_piasters'])->toBe(275000);
+    expect($summary['partners']['prosthetic_paid_piasters'])->toBe(200000);
+    expect($summary['net']['net_after_all_piasters'])->toBe(275000);
 });

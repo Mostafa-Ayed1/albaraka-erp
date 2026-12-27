@@ -397,13 +397,20 @@ class FinancialReportService
 
         // Deduct partner payments recorded for a doctor:
         // - ExternalLab: 25% from doctor, 75% from center
-        // - Prosthetic: 100% from doctor, 0% from center
+        // - Prosthetic: already deducted on the invoice net before commission split, so 0 deduction when paid later
         foreach ($partnerTxs as $tx) {
             $txKind = $tx->tx_kind instanceof DentalLabTransactionKind
                 ? $tx->tx_kind
                 : DentalLabTransactionKind::from((string) $tx->tx_kind);
 
             if ($txKind !== DentalLabTransactionKind::Payment || $tx->doctor_id === null) {
+                continue;
+            }
+
+            $pKind = $tx->partner_kind instanceof PartnerKind
+                ? $tx->partner_kind
+                : PartnerKind::from((string) $tx->partner_kind);
+            if ($pKind !== PartnerKind::ExternalLab) {
                 continue;
             }
 
@@ -420,9 +427,6 @@ class FinancialReportService
             ];
 
             $amount = (int) $tx->amount_piasters;
-            $pKind = $tx->partner_kind instanceof PartnerKind
-                ? $tx->partner_kind
-                : PartnerKind::from((string) $tx->partner_kind);
             $deduction = $pKind->doctorDeductionPiasters($amount);
 
             $doctorBuckets[$docId]['procedure_doc_piasters'] -= $deduction;

@@ -74,7 +74,7 @@ class ExternalPaymentsPage extends Page
 
         $soleDoctorId = match ($lab->kind) {
             PartnerKind::ExternalLab => $this->resolveSoleLabDoctorId(),
-            PartnerKind::Prosthetic => $this->resolveSoleDentistryDoctorId(),
+            PartnerKind::Prosthetic => null,
         };
 
         if ($soleDoctorId !== null) {
@@ -176,15 +176,6 @@ class ExternalPaymentsPage extends Page
                     return;
                 }
             }
-        } elseif ($lab->kind === PartnerKind::Prosthetic && $doctor === null) {
-            $soleDentistId = $this->resolveSoleDentistryDoctorId();
-            if ($soleDentistId !== null) {
-                $doctor = Doctor::query()->find($soleDentistId);
-            } elseif (Doctor::query()->where('is_available', true)->exists()) {
-                $this->addError('doctorId', 'اختر الدكتور لخصم قيمة التركيبة كاملة من أتعابه.');
-
-                return;
-            }
         }
 
         $dateStr = $this->paymentDate !== '' ? $this->paymentDate : Carbon::now('Africa/Cairo')->toDateString();
@@ -236,20 +227,6 @@ class ExternalPaymentsPage extends Page
         $ids = Doctor::query()
             ->where('is_available', true)
             ->whereHas('specialty', fn (Builder $q) => $q->where('slug', 'maaml')->orWhere('name', 'معمل'))
-            ->limit(2)
-            ->pluck('id');
-
-        return $ids->count() === 1 ? (int) $ids->first() : null;
-    }
-
-    private function resolveSoleDentistryDoctorId(): ?int
-    {
-        $ids = Doctor::query()
-            ->where('is_available', true)
-            ->whereHas('specialty', fn (Builder $q) => $q
-                ->where('slug', 'dentistry')
-                ->orWhere('name', 'like', '%أسنان%')
-                ->orWhere('name', 'like', '%اسنان%'))
             ->limit(2)
             ->pluck('id');
 

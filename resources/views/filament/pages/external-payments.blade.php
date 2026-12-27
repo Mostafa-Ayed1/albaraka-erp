@@ -165,7 +165,7 @@
                     <label class="brk-extpay-field">
                         <span class="brk-extpay-label">الدكتور</span>
                         <select wire:model="doctorId" class="brk-extpay-control">
-                            <option value="">اختر الدكتور (25% معمل خارجي / 100% تركيبات)...</option>
+                            <option value="">اختياري لشركات التركيبات (25% للمعامل الخارجية فقط)...</option>
                             @foreach($doctors as $doc)
                                 <option value="{{ $doc->id }}">{{ $doc->name }}</option>
                             @endforeach

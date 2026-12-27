@@ -34,7 +34,7 @@ enum PartnerKind: string implements HasLabel, HasColor
         $amount = max(0, $amountPiasters);
 
         return match ($this) {
-            self::Prosthetic => $amount,
+            self::Prosthetic => 0,
             self::ExternalLab => intdiv(($amount * 25) + 50, 100),
         };
     }
