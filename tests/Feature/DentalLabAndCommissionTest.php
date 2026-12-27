@@ -563,3 +563,67 @@ test('reception CreateAppointment books clinic appointments without slot_time an
         ->and($appts[1]->slot_time)->toBe('11:16')
         ->and($appts[1]->queue_number)->toBe(2);
 });
+
+test('dental prosthetic booking and DoctorFeesReportPage use the specialty commission percent instead of hardcoded 50 percent', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $specialty = Specialty::query()->create([
+        'name' => 'الأسنان وتجميل الأسنان',
+        'slug' => 'dentistry-45-' . uniqid(),
+        'default_commission_percent' => 45,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. بيشوي',
+        'slug' => 'doc-45-' . uniqid(),
+        'fee_piasters' => 15000,
+        'commission_percent' => null,
+        'is_available' => true,
+    ]);
+    $service = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $specialty->id,
+        'name' => 'تركيبة 7000',
+        'price_piasters' => 700000,
+        'is_active' => true,
+    ]);
+    $lab = DentalLab::query()->create([
+        'kind' => PartnerKind::Prosthetic,
+        'name' => 'معمل الأسنان',
+        'is_active' => true,
+    ]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'specialty_id' => $specialty->id,
+            'has_prosthetic_lab' => true,
+            'doctor_id' => $doctor->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $service->id, 'unit_price_egp' => '7000', 'quantity' => 1],
+            ],
+            'dental_lab_id' => $lab->id,
+            'prosthetic_cost_egp' => '2000',
+            'patient_name' => 'مريض',
+            'patient_phone' => '01012345678',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $appt = \App\Models\Appointment::query()->latest('id')->firstOrFail();
+
+    expect((float) $appt->doctor_commission_percent)->toBe(45.0)
+        ->and($appt->doctor_share_piasters)->toBe(225000)
+        ->and($appt->center_share_piasters)->toBe(275000);
+
+    Livewire::test(\App\Filament\Pages\DoctorFeesReportPage::class)
+        ->assertSee('45.00%')
+        ->assertSee('2250.00');
+});

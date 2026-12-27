@@ -50,14 +50,17 @@ class DoctorForm
                             ->label('الدرجة العلمية / المسمى (اختياري)')
                             ->nullable()
                             ->maxLength(160),
-                        Select::make('fee_piasters')
+                        TextInput::make('fee_piasters')
                             ->label('سعر الكشف الافتراضي (اختياري — ج.م)')
-                            ->options(fn (?Doctor $record): array => Money::egpSelectOptions(
+                            ->numeric()
+                            ->minValue(0)
+                            ->step('any')
+                            ->suffix('ج.م')
+                            ->placeholder('اكتب أو اختر...')
+                            ->datalist(fn (?Doctor $record): array => Money::egpDatalistOptions(
                                 allowZero: true,
                                 extraPiasters: $record?->fee_piasters,
                             ))
-                            ->searchable()
-                            ->optionsLimit(1500)
                             ->default('0')
                             ->helperText('اختياري: تُحدد الأسعار الآن من قسم الخدمات.')
                             ->formatStateUsing(fn (?int $state): string => $state !== null ? Money::toEgpInput($state) : '0')

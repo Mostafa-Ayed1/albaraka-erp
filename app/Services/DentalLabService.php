@@ -46,6 +46,10 @@ class DentalLabService
         ?Employee $nurse = null,
         int $nurseFeePiasters = 0,
     ): Appointment {
+        $appointment->loadMissing('doctor.specialty');
+        $procedurePercent = $appointment->doctor?->effectiveCommissionPercent()
+            ?? self::DENTAL_PROCEDURE_COMMISSION_PERCENT;
+
         return $this->persistPartnerSettlement(
             appointment: $appointment,
             invoiceTotalPiasters: $invoiceTotalPiasters,
@@ -54,7 +58,7 @@ class DentalLabService
             description: $prostheticDescription,
             defaultDescription: 'تركيبة أسنان',
             labMode: null,
-            procedureCommissionPercent: self::DENTAL_PROCEDURE_COMMISSION_PERCENT,
+            procedureCommissionPercent: $procedurePercent,
             consultationFeePiasters: $consultationFeePiasters,
             consultationCommissionPercent: $consultationCommissionPercent,
             referringDoctor: null,
@@ -190,16 +194,6 @@ class DentalLabService
             $suppliesCost = max(0, (int) $locked->supplies_cost_piasters);
 
             $procedureAmount = max(0, $invoiceTotalPiasters - $consultFee);
-            $cleanZeroReason = $zeroCostReason !== null ? trim($zeroCostReason) : null;
-
-            // Prevent silent zero-cost prosthetic leak: require cost > 0 OR explicit recorded zero-cost confirmation
-            if ($labMode === null && max(0, $procedureAmount - $suppliesCost) > 0 && $partnerCostPiasters === 0) {
-                if (! $explicitZeroCost || blank($cleanZeroReason)) {
-                    throw ValidationException::withMessages([
-                        'prosthetic_cost' => 'حدد شركة التركيبات وتكلفة الشراء، أو فعّل التأكيد الصريح بأن التكلفة صفر مع كتابة السبب.',
-                    ]);
-                }
-            }
 
             if ($consultFee + $partnerCostPiasters + $nurseFeePiasters + $suppliesCost > $invoiceTotalPiasters) {
                 throw ValidationException::withMessages([
@@ -278,8 +272,6 @@ class DentalLabService
                 default => PaymentStatus::Partial,
             };
 
-            $isExplicitZero = $labMode === null && $procedureAmount > 0 && $partnerCostPiasters === 0 && $explicitZeroCost;
-
             $locked->forceFill([
                 'subtotal_piasters' => max(0, $invoiceTotalPiasters - $locked->home_visit_fee_piasters),
                 'total_piasters' => $invoiceTotalPiasters,
@@ -292,8 +284,8 @@ class DentalLabService
                 'lab_mode' => $labMode,
                 'prosthetic_description' => filled($description) ? trim($description) : null,
                 'prosthetic_cost_piasters' => $partnerCostPiasters,
-                'explicit_zero_cost' => $isExplicitZero,
-                'zero_cost_reason' => $isExplicitZero ? $cleanZeroReason : null,
+                'explicit_zero_cost' => false,
+                'zero_cost_reason' => null,
                 'nurse_id' => $nurseFeePiasters > 0 ? $nurse?->id : null,
                 'nurse_fee_piasters' => $nurseFeePiasters,
                 'doctor_commission_percent' => $procedureCommissionPercent,
@@ -329,8 +321,6 @@ class DentalLabService
                     'dental_lab_id' => $locked->dental_lab_id,
                     'lab_mode' => $labMode,
                     'prosthetic_cost_piasters' => $partnerCostPiasters,
-                    'explicit_zero_cost' => $isExplicitZero,
-                    'zero_cost_reason' => $isExplicitZero ? $cleanZeroReason : null,
                     'nurse_id' => $locked->nurse_id,
                     'nurse_fee_piasters' => $nurseFeePiasters,
                     'procedure_commission_percent' => $procedureCommissionPercent,

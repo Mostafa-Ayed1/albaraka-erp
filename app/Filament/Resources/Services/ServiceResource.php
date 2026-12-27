@@ -86,11 +86,14 @@ class ServiceResource extends Resource
                             ->label('الخدمة')
                             ->required()
                             ->maxLength(160),
-                        Select::make('price_piasters')
+                        TextInput::make('price_piasters')
                             ->label('السعر (ج.م)')
-                            ->options(fn (?Service $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->price_piasters))
-                            ->searchable()
-                            ->optionsLimit(1500)
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->step('any')
+                            ->suffix('ج.م')
+                            ->placeholder('اكتب أو اختر...')
+                            ->datalist(fn (?Service $record): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $record?->price_piasters))
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),

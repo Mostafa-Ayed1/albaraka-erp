@@ -10,7 +10,6 @@ use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\Doctor;
-use App\Models\Employee;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Specialty;
@@ -268,10 +267,26 @@ class CreateAppointment extends CreateRecord
                                         )->value,
                                     ))
                                     ->searchable()
-                                    ->optionsLimit(2500)
+                                    ->optionsLimit(10000)
                                     ->placeholder('اختر الخدمة...')
                                     ->live()
-                                    ->columnSpan(['default' => 12, 'md' => 7]),
+                                    ->afterStateUpdated(function (Set $set, ?string $state): void {
+                                        if (filled($state)) {
+                                            $set('unit_price_egp', Money::toEgpInput($this->servicePricePiasters((int) $state)));
+                                        }
+                                    })
+                                    ->columnSpan(['default' => 12, 'md' => 5]),
+
+                                TextInput::make('unit_price_egp')
+                                    ->label('السعر (ج.م)')
+                                    ->numeric()
+                                    ->minValue(0)
+                                    ->step('any')
+                                    ->suffix('ج.م')
+                                    ->placeholder('اكتب أو اختر...')
+                                    ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: true))
+                                    ->live(debounce: 350)
+                                    ->columnSpan(['default' => 6, 'md' => 3]),
 
                                 TextInput::make('quantity')
                                     ->label('الكمية')
@@ -287,37 +302,21 @@ class CreateAppointment extends CreateRecord
                                     ->label('قيمة الخدمة')
                                     ->content(function (Get $get): HtmlString {
                                         $serviceId = $get('service_id');
-                                        if (! $serviceId) {
+                                        $customPrice = $get('unit_price_egp');
+                                        if (! $serviceId && ($customPrice === null || $customPrice === '')) {
                                             return new HtmlString('<span class="text-gray-400">—</span>');
                                         }
-                                        $unit = $this->servicePricePiasters((int) $serviceId);
+                                        $unit = ($customPrice !== null && $customPrice !== '')
+                                            ? max(0, Money::toPiasters($customPrice))
+                                            : $this->servicePricePiasters((int) $serviceId);
                                         $qty = max(1, (int) ($get('quantity') ?? 1));
 
                                         return new HtmlString(
                                             '<strong class="text-primary">' . e(Money::format($unit * $qty)) . '</strong>'
                                         );
                                     })
-                                    ->columnSpan(['default' => 6, 'md' => 3]),
+                                    ->columnSpan(['default' => 12, 'md' => 2]),
                             ]),
-
-                        Select::make('nurse_id')
-                            ->label('الممرضة (اختياري)')
-                            ->options(fn (): array => Employee::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
-                            ->searchable()
-                            ->preload()
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
-                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value
-                                && Money::toPiasters($get('nurse_fee_egp') ?? 0) > 0)
-                            ->live(),
-
-                        Select::make('nurse_fee_egp')
-                            ->label('أجر الممرضة المخصوم أولاً (ج.م)')
-                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
-                            ->searchable()
-                            ->optionsLimit(1500)
-                            ->default('0')
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
-                            ->live(),
 
                         Placeholder::make('emergency_split_preview')
                             ->label('توزيع الطوارئ')
@@ -361,43 +360,21 @@ class CreateAppointment extends CreateRecord
                                 ->all())
                             ->searchable()
                             ->preload()
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && ! (bool) $get('explicit_zero_cost'))
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
                             ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value
-                                && ! (bool) $get('explicit_zero_cost')
                                 && Money::toPiasters($get('prosthetic_cost_egp')) > 0),
 
-                        Select::make('prosthetic_cost_egp')
+                        TextInput::make('prosthetic_cost_egp')
                             ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
-                            ->options(fn (): array => Money::egpSelectOptions(allowZero: true))
-                            ->searchable()
-                            ->optionsLimit(1500)
+                            ->numeric()
+                            ->minValue(0)
+                            ->step('any')
+                            ->suffix('ج.م')
+                            ->placeholder('اكتب أو اختر...')
+                            ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: true))
                             ->default('0')
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && ! (bool) $get('explicit_zero_cost'))
-                            ->live()
-                            ->rules([
-                                fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
-                                    if ($this->typeValue($get) !== AppointmentType::Prosthetic->value || (bool) $get('explicit_zero_cost')) {
-                                        return;
-                                    }
-                                    if (Money::toPiasters($value ?? 0) <= 0) {
-                                        $fail('حدد تكلفة شركة التركيبات أو فعّل خيار «بدون تكلفة شركة (صفر صريح)».');
-                                    }
-                                },
-                            ]),
-
-                        Toggle::make('explicit_zero_cost')
-                            ->label('بدون تكلفة شركة (صفر صريح)')
-                            ->default(false)
-                            ->inline(false)
-                            ->live()
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value),
-
-                        TextInput::make('zero_cost_reason')
-                            ->label('سبب تسجيل التكلفة صفر')
-                            ->placeholder('مثال: تركيبة جاهزة بالعيادة / إجراء بدون معمل...')
-                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && (bool) $get('explicit_zero_cost'))
-                            ->required(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value && (bool) $get('explicit_zero_cost'))
-                            ->maxLength(255),
+                            ->visible(fn (Get $get): bool => $this->typeValue($get) === AppointmentType::Prosthetic->value)
+                            ->live(),
 
                         TextInput::make('address')
                             ->label('العنوان (للسحب المنزلي)')
@@ -428,11 +405,14 @@ class CreateAppointment extends CreateRecord
                             ->live()
                             ->columnSpan(['default' => 1, 'md' => 2, 'xl' => 2]),
 
-                        Select::make('amount_egp')
+                        TextInput::make('amount_egp')
                             ->label('المبلغ المدفوع (ج.م)')
-                            ->options(fn (Get $get): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $this->calculateTotalPiasters($get)))
-                            ->searchable()
-                            ->optionsLimit(1500)
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->step('any')
+                            ->suffix('ج.م')
+                            ->placeholder('اكتب أو اختر...')
+                            ->datalist(fn (Get $get): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $this->calculateTotalPiasters($get)))
                             ->visible(fn (Get $get): bool => $get('payment_choice') === 'partial')
                             ->required(fn (Get $get): bool => $get('payment_choice') === 'partial'),
 
@@ -569,12 +549,8 @@ class CreateAppointment extends CreateRecord
                     'data.service_lines' => 'اختر خدمة واحدة على الأقل للتركيبة.',
                 ]);
             }
-            $explicitZeroCost = (bool) ($data['explicit_zero_cost'] ?? false);
-            $lab = ! $explicitZeroCost && filled($data['dental_lab_id'] ?? null)
+            $lab = filled($data['dental_lab_id'] ?? null)
                 ? DentalLab::query()->find($data['dental_lab_id'])
-                : null;
-            $nurse = filled($data['nurse_id'] ?? null)
-                ? Employee::query()->find($data['nurse_id'])
                 : null;
 
             return $bookingService->createProsthetic(
@@ -585,7 +561,7 @@ class CreateAppointment extends CreateRecord
                 $data['patient_phone'],
                 0,
                 $lab,
-                $explicitZeroCost ? 0 : Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
+                Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
                 null,
                 AppointmentSource::Walkin,
                 $data['notes'] ?? null,
@@ -593,10 +569,10 @@ class CreateAppointment extends CreateRecord
                 $staff,
                 null,
                 null,
-                $explicitZeroCost,
-                $data['zero_cost_reason'] ?? null,
-                $nurse,
-                Money::toPiasters($data['nurse_fee_egp'] ?? 0),
+                false,
+                null,
+                null,
+                0,
                 $serviceLines,
             );
         }
@@ -712,10 +688,9 @@ class CreateAppointment extends CreateRecord
                 fn (Builder $q) => $q->where(fn (Builder $sub) => $sub->where('is_general', false)->orWhere('is_supplies', true)),
             )
             ->orderByRaw('CASE WHEN is_supplies = 1 THEN 1 ELSE 0 END ASC')
-            ->orderByRaw("CASE WHEN code LIKE 'er-%' OR code LIKE 'LAB-%' OR code LIKE 'SUR-%' OR code LIKE 'home-%' THEN 1 ELSE 0 END ASC")
             ->when($effectiveSpecialtyId !== null, fn (Builder $q) => $q->orderByRaw('CASE WHEN specialty_id = ? THEN 0 ELSE 1 END ASC', [$effectiveSpecialtyId]))
-            ->orderBy('name')
             ->orderBy('price_piasters')
+            ->orderBy('name')
             ->get(['id', 'code', 'specialty_id', 'name', 'price_piasters', 'is_general', 'is_supplies']);
 
         $options = [];
@@ -778,7 +753,11 @@ class CreateAppointment extends CreateRecord
             $sid = (int) $row['service_id'];
             if ($suppliesIds->has($sid)) {
                 $qty = max(1, (int) ($row['quantity'] ?? 1));
-                $sum += $this->servicePricePiasters($sid) * $qty;
+                $customPrice = $row['unit_price_egp'] ?? null;
+                $unit = ($customPrice !== null && $customPrice !== '')
+                    ? max(0, Money::toPiasters($customPrice))
+                    : $this->servicePricePiasters($sid);
+                $sum += $unit * $qty;
             }
         }
 
@@ -807,10 +786,14 @@ class CreateAppointment extends CreateRecord
             if (! is_array($row) || blank($row['service_id'] ?? null)) {
                 continue;
             }
-            $lines[] = [
+            $line = [
                 'service_id' => (int) $row['service_id'],
                 'quantity' => max(1, min(99, (int) ($row['quantity'] ?? 1))),
             ];
+            if (array_key_exists('unit_price_egp', $row) && $row['unit_price_egp'] !== null && $row['unit_price_egp'] !== '') {
+                $line['unit_price_piasters'] = max(0, Money::toPiasters($row['unit_price_egp']));
+            }
+            $lines[] = $line;
         }
 
         return $lines;
@@ -828,7 +811,11 @@ class CreateAppointment extends CreateRecord
                     continue;
                 }
                 $qty = max(1, (int) ($row['quantity'] ?? 1));
-                $sum += $this->servicePricePiasters((int) $row['service_id']) * $qty;
+                $customPrice = $row['unit_price_egp'] ?? null;
+                $unit = ($customPrice !== null && $customPrice !== '')
+                    ? max(0, Money::toPiasters($customPrice))
+                    : $this->servicePricePiasters((int) $row['service_id']);
+                $sum += $unit * $qty;
             }
         }
 

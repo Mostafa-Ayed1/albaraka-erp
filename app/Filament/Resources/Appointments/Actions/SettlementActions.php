@@ -8,7 +8,6 @@ use App\Enums\PartnerKind;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\Doctor;
-use App\Models\Employee;
 use App\Services\CommissionCalculator;
 use App\Services\DentalLabService;
 use App\Support\Money;
@@ -17,7 +16,6 @@ use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -52,6 +50,10 @@ class SettlementActions
                     ? 0
                     : ($record->consultation_commission_percent
                         ?? ($record->doctor?->effectiveCommissionPercent() ?? 0));
+                $procedurePercent = $record->doctor?->effectiveCommissionPercent()
+                    ?? DentalLabService::DENTAL_PROCEDURE_COMMISSION_PERCENT;
+                $procedurePercentLabel = Money::formatPercent($procedurePercent);
+                $centerProcedurePercentLabel = Money::formatPercent(max(0.0, 100.0 - (float) $procedurePercent));
                 $defaultServicePrice = max(0, $record->total_piasters - $defaultConsultFee);
 
                 return [
@@ -65,17 +67,20 @@ class SettlementActions
                                 ->label('نسبة الطبيب من الكشف')
                                 ->content("{$defaultConsultPercent}%"),
                         ]),
-                    Section::make('2. التركيبة (50% / 50% للمكسب)')
+                    Section::make("2. التركيبة ({$procedurePercentLabel}% / {$centerProcedurePercentLabel}% للمكسب)")
                         ->columns(2)
                         ->schema([
-                            Select::make('service_price_egp')
+                            TextInput::make('service_price_egp')
                                 ->label('ثمن التركيبة للمريض (ج.م)')
-                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
-                                ->searchable()
-                                ->optionsLimit(1500)
+                                ->numeric()
+                                ->minValue(0)
+                                ->step('any')
+                                ->suffix('ج.م')
+                                ->placeholder('اكتب أو اختر...')
+                                ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: true, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
                                 ->required()
                                 ->default($defaultServicePrice > 0 ? Money::toEgpInput($defaultServicePrice) : null)
-                                ->live()
+                                ->live(debounce: 350)
                                 ->helperText('يُضاف تلقائياً فوق سعر الكشف لحساب إجمالي الفاتورة.'),
                             Select::make('dental_lab_id')
                                 ->label('شركة التركيبات')
@@ -89,73 +94,47 @@ class SettlementActions
                                 ->preload()
                                 ->default($record->dental_lab_id)
                                 ->live()
-                                ->visible(fn (Get $get): bool => ! (bool) $get('explicit_zero_cost'))
-                                ->required(fn (Get $get): bool => ! (bool) $get('explicit_zero_cost') && Money::toPiasters($get('prosthetic_cost_egp')) > 0),
-                            Select::make('prosthetic_cost_egp')
+                                ->required(fn (Get $get): bool => Money::toPiasters($get('prosthetic_cost_egp')) > 0),
+                            TextInput::make('prosthetic_cost_egp')
                                 ->label('تكلفة الشراء من شركة التركيبات (ج.م)')
-                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
-                                ->searchable()
-                                ->optionsLimit(1500)
+                                ->numeric()
+                                ->minValue(0)
+                                ->step('any')
+                                ->suffix('ج.م')
+                                ->placeholder('اكتب أو اختر...')
+                                ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
                                 ->default(Money::toEgpInput($record->prosthetic_cost_piasters))
-                                ->live()
-                                ->visible(fn (Get $get): bool => ! (bool) $get('explicit_zero_cost'))
+                                ->live(debounce: 350)
                                 ->helperText('يُخصم أولاً ويُضاف تراكمياً لحساب الشركة.'),
-                            Toggle::make('explicit_zero_cost')
-                                ->label('بدون تكلفة شركة (صفر صريح)')
-                                ->default((bool) $record->explicit_zero_cost)
-                                ->inline(false)
-                                ->live(),
-                            TextInput::make('zero_cost_reason')
-                                ->label('سبب تسجيل التكلفة صفر')
-                                ->default($record->zero_cost_reason)
-                                ->visible(fn (Get $get): bool => (bool) $get('explicit_zero_cost'))
-                                ->required(fn (Get $get): bool => (bool) $get('explicit_zero_cost'))
-                                ->maxLength(255),
-                            Select::make('nurse_id')
-                                ->label('الممرضة (اختياري)')
-                                ->options(fn (): array => Employee::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
-                                ->searchable()
-                                ->preload()
-                                ->default($record->nurse_id)
-                                ->required(fn (Get $get): bool => Money::toPiasters($get('nurse_fee_egp') ?? 0) > 0)
-                                ->live(),
-                            Select::make('nurse_fee_egp')
-                                ->label('أجر الممرضة المخصوم قبل القسمة (ج.م)')
-                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->nurse_fee_piasters))
-                                ->searchable()
-                                ->optionsLimit(1500)
-                                ->default(Money::toEgpInput($record->nurse_fee_piasters))
-                                ->live(),
                             TextInput::make('prosthetic_description')
                                 ->label('نوع / وصف التركيبة')
                                 ->placeholder('طربوش زيركون / تركيبة بورسلين...')
                                 ->default($record->prosthetic_description)
                                 ->maxLength(255),
                         ]),
-                    Section::make('التقسيم التلقائي (الكشف أولاً ثم صافي التركيبة 50% / 50%)')
+                    Section::make("التقسيم التلقائي (الكشف أولاً ثم صافي التركيبة {$procedurePercentLabel}% / {$centerProcedurePercentLabel}%)")
                         ->schema([
                             Placeholder::make('split_preview')
                                 ->label('')
-                                ->content(function (Get $get) use ($defaultConsultFee, $defaultConsultPercent): HtmlString {
+                                ->content(function (Get $get) use ($defaultConsultFee, $defaultConsultPercent, $procedurePercent, $procedurePercentLabel): HtmlString {
                                     $servicePrice = max(0, Money::toPiasters($get('service_price_egp')));
                                     $total = $defaultConsultFee + $servicePrice;
-                                    $prosthetic = (bool) $get('explicit_zero_cost') ? 0 : max(0, Money::toPiasters($get('prosthetic_cost_egp')));
-                                    $nurseFee = max(0, Money::toPiasters($get('nurse_fee_egp') ?? 0));
+                                    $prosthetic = max(0, Money::toPiasters($get('prosthetic_cost_egp')));
 
                                     $splits = app(CommissionCalculator::class)->calculateWithConsultation(
                                         $total,
                                         $defaultConsultFee,
                                         $defaultConsultPercent,
                                         $prosthetic,
-                                        $nurseFee,
-                                        DentalLabService::DENTAL_PROCEDURE_COMMISSION_PERCENT,
+                                        0,
+                                        $procedurePercent,
                                     );
 
                                     return new HtmlString(sprintf(
                                         '<div class="space-y-1 text-sm">
                                             <div>إجمالي الفاتورة التلقائي (كشف + تركيبة): <strong>%s</strong></div>
                                             <div>1) الكشف (<strong>%s</strong>): دكتور (%s%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
-                                            <div>2) صافي التركيبة (<strong>%s</strong> − <strong>%s</strong> تكلفة − <strong>%s</strong> تمريض = <strong>%s</strong>): دكتور (50%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
+                                            <div>2) صافي التركيبة (<strong>%s</strong> − <strong>%s</strong> تكلفة = <strong>%s</strong>): دكتور (%s%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
                                             <div class="pt-1 border-t">الإجمالي الكلي: نصيب الطبيب <strong class="text-primary">%s</strong> · نصيب المركز <strong class="text-success">%s</strong></div>
                                         </div>',
                                         e(Money::format($total)),
@@ -165,8 +144,8 @@ class SettlementActions
                                         e(Money::format($splits['consult_center'])),
                                         e(Money::format($servicePrice)),
                                         e(Money::format($prosthetic)),
-                                        e(Money::format($nurseFee)),
                                         e(Money::format($splits['procedure_net'])),
+                                        e($procedurePercentLabel),
                                         e(Money::format($splits['procedure_doctor'])),
                                         e(Money::format($splits['procedure_center'])),
                                         e(Money::format($splits['total_doctor'])),
@@ -190,12 +169,8 @@ class SettlementActions
                         ?? ($record->doctor?->effectiveCommissionPercent() ?? 0));
                 $servicePrice = Money::toPiasters($data['service_price_egp'] ?? 0);
 
-                $explicitZeroCost = (bool) ($data['explicit_zero_cost'] ?? false);
-                $lab = ! $explicitZeroCost && filled($data['dental_lab_id'] ?? null)
+                $lab = filled($data['dental_lab_id'] ?? null)
                     ? DentalLab::query()->find($data['dental_lab_id'])
-                    : null;
-                $nurse = filled($data['nurse_id'] ?? null)
-                    ? Employee::query()->find($data['nurse_id'])
                     : null;
 
                 try {
@@ -203,15 +178,15 @@ class SettlementActions
                         $record,
                         $consultFee + $servicePrice,
                         $lab,
-                        $explicitZeroCost ? 0 : Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
+                        Money::toPiasters($data['prosthetic_cost_egp'] ?? 0),
                         $data['prosthetic_description'] ?? null,
                         auth()->user(),
                         $consultFee,
                         $consultPercent,
-                        $explicitZeroCost,
-                        $data['zero_cost_reason'] ?? null,
-                        $nurse,
-                        Money::toPiasters($data['nurse_fee_egp'] ?? 0),
+                        false,
+                        null,
+                        null,
+                        0,
                     );
                 } catch (ValidationException $e) {
                     Notification::make()
@@ -278,14 +253,17 @@ class SettlementActions
                                 ->required()
                                 ->live()
                                 ->columnSpanFull(),
-                            Select::make('service_price_egp')
+                            TextInput::make('service_price_egp')
                                 ->label('ثمن الأشعة / التحليل للمريض (ج.م)')
-                                ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
-                                ->searchable()
-                                ->optionsLimit(1500)
+                                ->numeric()
+                                ->minValue(0.01)
+                                ->step('any')
+                                ->suffix('ج.م')
+                                ->placeholder('اكتب أو اختر...')
+                                ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $defaultServicePrice > 0 ? $defaultServicePrice : null))
                                 ->required()
                                 ->default($defaultServicePrice > 0 ? Money::toEgpInput($defaultServicePrice) : null)
-                                ->live()
+                                ->live(debounce: 350)
                                 ->helperText($isClinic ? 'يُضاف تلقائياً فوق سعر الكشف.' : null),
                             Select::make('doctor_id')
                                 ->label('الطبيب المحوِّل / المشارك (اختياري)')
@@ -307,13 +285,16 @@ class SettlementActions
                                 ->default($record->dental_lab_id)
                                 ->visible(fn (Get $get): bool => $get('lab_mode') === 'external')
                                 ->required(fn (Get $get): bool => $get('lab_mode') === 'external' && Money::toPiasters($get('external_cost_egp')) > 0),
-                            Select::make('external_cost_egp')
+                            TextInput::make('external_cost_egp')
                                 ->label('تكلفة الأشعة / التحليل من الجهة الخارجية (ج.م)')
-                                ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
-                                ->searchable()
-                                ->optionsLimit(1500)
+                                ->numeric()
+                                ->minValue(0)
+                                ->step('any')
+                                ->suffix('ج.م')
+                                ->placeholder('اكتب أو اختر...')
+                                ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: true, extraPiasters: $record->prosthetic_cost_piasters))
                                 ->default(Money::toEgpInput($record->prosthetic_cost_piasters))
-                                ->live()
+                                ->live(debounce: 350)
                                 ->visible(fn (Get $get): bool => $get('lab_mode') === 'external')
                                 ->required(fn (Get $get): bool => $get('lab_mode') === 'external'),
                             TextInput::make('description')
@@ -455,23 +436,29 @@ class SettlementActions
                         ->default($record->doctor_id)
                         ->live(),
 
-                    Select::make('invoice_total_egp')
+                    TextInput::make('invoice_total_egp')
                         ->label('إجمالي المبلغ من المريض (ج.م)')
-                        ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->total_piasters))
-                        ->searchable()
-                        ->optionsLimit(1500)
+                        ->numeric()
+                        ->minValue(0.01)
+                        ->step('any')
+                        ->suffix('ج.م')
+                        ->placeholder('اكتب أو اختر...')
+                        ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $record->total_piasters))
                         ->default(Money::toEgpInput($record->total_piasters))
                         ->required()
-                        ->live(),
+                        ->live(debounce: 350),
 
-                    Select::make('supplies_cost_egp')
+                    TextInput::make('supplies_cost_egp')
                         ->label('مبلغ المستلزمات المخصوم أولاً (ج.م)')
-                        ->options(fn (): array => Money::egpSelectOptions(allowZero: true, extraPiasters: $record->supplies_cost_piasters))
-                        ->searchable()
-                        ->optionsLimit(1500)
+                        ->numeric()
+                        ->minValue(0)
+                        ->step('any')
+                        ->suffix('ج.م')
+                        ->placeholder('اكتب أو اختر...')
+                        ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: true, extraPiasters: $record->supplies_cost_piasters))
                         ->default(Money::toEgpInput($record->supplies_cost_piasters))
                         ->required()
-                        ->live()
+                        ->live(debounce: 350)
                         ->rules([
                             fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
                                 $total = Money::toPiasters($get('invoice_total_egp'));

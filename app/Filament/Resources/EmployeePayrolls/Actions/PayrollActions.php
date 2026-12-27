@@ -91,11 +91,14 @@ class PayrollActions
                                     '<span class="font-bold text-primary">' . e(Money::format($record->net_salary_piasters)) . '</span>'
                                 )),
                         ]),
-                    Select::make('amount_egp')
+                    TextInput::make('amount_egp')
                         ->label('المبلغ (ج.م)')
-                        ->options(fn (): array => Money::egpSelectOptions(allowZero: false))
-                        ->searchable()
-                        ->optionsLimit(1500)
+                        ->numeric()
+                        ->minValue(0.01)
+                        ->step('any')
+                        ->suffix('ج.م')
+                        ->placeholder('اكتب أو اختر...')
+                        ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: false))
                         ->required()
                         ->rules([
                             fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($kind, $record): void {

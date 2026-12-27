@@ -46,11 +46,14 @@ class DentalLabActions
                                 '<span class="font-bold text-danger">' . e(Money::format($record->balance_piasters)) . '</span>'
                             )),
                     ]),
-                Select::make('amount_egp')
+                TextInput::make('amount_egp')
                     ->label('المبلغ المدفوع الآن (ج.م)')
-                    ->options(fn (): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record->balance_piasters))
-                    ->searchable()
-                    ->optionsLimit(1500)
+                    ->numeric()
+                    ->minValue(0.01)
+                    ->step('any')
+                    ->suffix('ج.م')
+                    ->placeholder('اكتب أو اختر...')
+                    ->datalist(fn (): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $record->balance_piasters))
                     ->required()
                     ->default(Money::toEgpInput($record->balance_piasters))
                     ->rules([

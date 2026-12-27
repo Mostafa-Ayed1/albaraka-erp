@@ -20,7 +20,7 @@ use App\Services\PayrollService;
 use Carbon\Carbon;
 use Illuminate\Validation\ValidationException;
 
-test('prosthetic settlement rejects silent zero cost and accepts explicit zero cost with reason', function (): void {
+test('prosthetic settlement allows zero company cost directly without explicit zero toggle or reason', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('owner');
 
@@ -40,22 +40,6 @@ test('prosthetic settlement rejects silent zero cost and accepts explicit zero c
     ]);
     $today = Carbon::now('Africa/Cairo')->toDateString();
 
-    expect(fn () => app(BookingService::class)->createProsthetic(
-        $doctor,
-        $today,
-        null,
-        'سعيد',
-        '01012345678',
-        100000,
-        null,
-        0,
-        'تركيبة',
-        AppointmentSource::Walkin,
-        null,
-        null,
-        $owner,
-    ))->toThrow(ValidationException::class);
-
     $appt = app(BookingService::class)->createProsthetic(
         $doctor,
         $today,
@@ -70,15 +54,13 @@ test('prosthetic settlement rejects silent zero cost and accepts explicit zero c
         null,
         null,
         $owner,
-        null,
-        null,
-        explicitZeroCost: true,
-        zeroCostReason: 'إجراء بدون معمل خارجي',
     );
 
-    expect($appt->explicit_zero_cost)->toBeTrue()
-        ->and($appt->zero_cost_reason)->toBe('إجراء بدون معمل خارجي')
-        ->and($appt->doctor_share_piasters)->toBe(50000);
+    expect($appt->prosthetic_cost_piasters)->toBe(0)
+        ->and($appt->explicit_zero_cost)->toBeFalse()
+        ->and($appt->zero_cost_reason)->toBeNull()
+        ->and($appt->doctor_share_piasters)->toBe(50000)
+        ->and($appt->center_share_piasters)->toBe(50000);
 });
 
 test('emergency settlement reverses prior dental lab charge and clears dental_lab_id', function (): void {

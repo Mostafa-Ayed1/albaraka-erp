@@ -69,11 +69,14 @@ class EmployeeResource extends Resource
                             ->extraAttributes(['dir' => 'ltr'])
                             ->dehydrateStateUsing(fn (?string $state): ?string => filled($state) ? PhoneNormalizer::normalize($state) : null)
                             ->maxLength(20),
-                        Select::make('base_salary_piasters')
+                        TextInput::make('base_salary_piasters')
                             ->label('الراتب الأساسي الشهري (ج.م)')
-                            ->options(fn (?Employee $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->base_salary_piasters))
-                            ->searchable()
-                            ->optionsLimit(1500)
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->step('any')
+                            ->suffix('ج.م')
+                            ->placeholder('اكتب أو اختر...')
+                            ->datalist(fn (?Employee $record): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $record?->base_salary_piasters))
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state)),

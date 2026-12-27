@@ -229,8 +229,58 @@ test('emergency booking form hides nurse fee fields because nurses use practitio
     Livewire::test(CreateAppointment::class)
         ->assertFormFieldDoesNotExist('type')
         ->fillForm(['specialty_id' => $emergency->id])
-        ->assertFormFieldIsHidden('nurse_id')
-        ->assertFormFieldIsHidden('nurse_fee_egp');
+        ->assertFormFieldDoesNotExist('nurse_id')
+        ->assertFormFieldDoesNotExist('nurse_fee_egp')
+        ->assertFormFieldDoesNotExist('explicit_zero_cost')
+        ->assertFormFieldDoesNotExist('zero_cost_reason');
+
+    $dentistry = Specialty::query()->create([
+        'name' => 'الأسنان',
+        'slug' => 'dentistry-' . uniqid(),
+        'default_commission_percent' => 45,
+        'is_active' => true,
+    ]);
+    $dentist = Doctor::query()->create([
+        'specialty_id' => $dentistry->id,
+        'name' => 'د. أسنان تست',
+        'slug' => 'dent-' . uniqid(),
+        'fee_piasters' => 15000,
+        'is_available' => true,
+    ]);
+    $prostheticSvc = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $dentistry->id,
+        'name' => 'حشو تجميلي',
+        'price_piasters' => 80000,
+        'is_active' => true,
+    ]);
+
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'specialty_id' => $dentistry->id,
+            'has_prosthetic_lab' => true,
+            'doctor_id' => $dentist->id,
+            'appointment_date' => now('Africa/Cairo')->toDateString(),
+            'service_lines' => [
+                ['service_id' => $prostheticSvc->id, 'unit_price_egp' => '800', 'quantity' => 1],
+            ],
+            'prosthetic_cost_egp' => '0',
+            'patient_name' => 'مريض أسنان',
+            'patient_phone' => '01012345678',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->assertFormFieldDoesNotExist('nurse_id')
+        ->assertFormFieldDoesNotExist('nurse_fee_egp')
+        ->assertFormFieldDoesNotExist('explicit_zero_cost')
+        ->assertFormFieldDoesNotExist('zero_cost_reason')
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $dentalAppt = Appointment::query()->latest('id')->firstOrFail();
+    expect($dentalAppt->prosthetic_cost_piasters)->toBe(0)
+        ->and($dentalAppt->doctor_share_piasters)->toBe(36000)
+        ->and($dentalAppt->center_share_piasters)->toBe(44000);
 });
 
 test('nursing specialty awards a fixed 5 EGP fee per case instead of percentage and displays cleanly in DoctorFeesReportPage', function (): void {
@@ -637,4 +687,128 @@ test('supplies services are added to the same invoice without granting any docto
         ->assertFormFieldDoesNotExist('lab_doctor_id')
         ->fillForm(['specialty_id' => $labSpec->id])
         ->assertFormSet(['doctor_id' => $labDoc->id]);
+});
+
+test('ReplaceTieredServicesSeeder replaces dental, emergency, lab, and supplies with 10 to 20000 EGP tiered lists and preserves other specialties', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $internal = Specialty::query()->create(['name' => 'الباطنة والجهاز الهضمي', 'slug' => 'internal-medicine', 'default_commission_percent' => 50, 'is_active' => true]);
+    $dentistry = Specialty::query()->create(['name' => 'الأسنان وتجميل الأسنان', 'slug' => 'dentistry', 'default_commission_percent' => 45, 'is_active' => true]);
+    $emergency = Specialty::query()->create(['name' => 'الطوارئ', 'slug' => 'emergency', 'default_commission_percent' => 45, 'is_active' => true]);
+    $lab = Specialty::query()->create(['name' => 'معمل', 'slug' => 'maaml', 'default_commission_percent' => 25, 'is_active' => true]);
+    $supplies = Specialty::query()->create(['name' => 'المستلزمات', 'slug' => 'supplies', 'default_commission_percent' => 0, 'is_active' => true]);
+
+    $keptInternalService = Service::query()->create([
+        'specialty_id' => $internal->id,
+        'name' => 'كشف باطنة',
+        'price_piasters' => 18000,
+        'is_active' => true,
+    ]);
+    Service::query()->create(['specialty_id' => $dentistry->id, 'name' => 'خدمة أسنان قديمة', 'price_piasters' => 50000, 'is_active' => true]);
+    Service::query()->create(['specialty_id' => $emergency->id, 'name' => 'خدمة طوارئ قديمة', 'price_piasters' => 10000, 'is_active' => true]);
+    Service::query()->create(['specialty_id' => $lab->id, 'name' => 'تحليل قديم', 'price_piasters' => 15000, 'is_active' => true]);
+    Service::query()->create(['specialty_id' => $supplies->id, 'name' => 'مستلزم قديم', 'price_piasters' => 1000, 'is_supplies' => true, 'is_general' => true, 'is_active' => true]);
+
+    app(\Database\Seeders\ReplaceTieredServicesSeeder::class)->run();
+
+    expect(Service::query()->whereKey($keptInternalService->id)->exists())->toBeTrue()
+        ->and(Service::query()->where('name', 'خدمة أسنان قديمة')->exists())->toBeFalse()
+        ->and(Service::query()->where('name', 'خدمة طوارئ قديمة')->exists())->toBeFalse()
+        ->and(Service::query()->where('name', 'تحليل قديم')->exists())->toBeFalse()
+        ->and(Service::query()->where('name', 'مستلزم قديم')->exists())->toBeFalse()
+        ->and(Service::query()->where('specialty_id', $dentistry->id)->count())->toBe(2000)
+        ->and(Service::query()->where('specialty_id', $emergency->id)->count())->toBe(2000)
+        ->and(Service::query()->where('specialty_id', $lab->id)->count())->toBe(2000)
+        ->and(Service::query()->where('specialty_id', $supplies->id)->count())->toBe(2000);
+
+    $firstEm = Service::query()->where('specialty_id', $emergency->id)->orderBy('price_piasters')->firstOrFail();
+    $secondEm = Service::query()->where('specialty_id', $emergency->id)->orderBy('price_piasters')->skip(1)->firstOrFail();
+    $lastEm = Service::query()->where('specialty_id', $emergency->id)->orderByDesc('price_piasters')->firstOrFail();
+
+    expect($firstEm->name)->toBe('طوارئ1')
+        ->and($firstEm->price_piasters)->toBe(1000)
+        ->and($secondEm->name)->toBe('طوارئ2')
+        ->and($secondEm->price_piasters)->toBe(2000)
+        ->and($lastEm->name)->toBe('طوارئ2000')
+        ->and($lastEm->price_piasters)->toBe(2000000);
+
+    $lastSup = Service::query()->where('specialty_id', $supplies->id)->orderByDesc('price_piasters')->firstOrFail();
+    expect($lastSup->name)->toBe('مستلزمات2000')
+        ->and($lastSup->price_piasters)->toBe(2000000)
+        ->and($lastSup->is_supplies)->toBeTrue()
+        ->and($lastSup->is_general)->toBeTrue();
+
+    // Verify CreateAppointment sorts emergency 1..2000 numerically and includes supplies2000 within optionsLimit
+    $comp = Livewire::test(CreateAppointment::class)->fillForm(['specialty_id' => $emergency->id]);
+    $serviceSelect = collect($comp->instance()->form->getFlatFields())
+        ->first(fn ($field, $key): bool => str_ends_with((string) $key, 'service_id'));
+    $options = $serviceSelect->getOptions();
+    $keys = array_keys($options);
+
+    expect($keys[0])->toBe($firstEm->id)
+        ->and($keys[1])->toBe($secondEm->id)
+        ->and($options[$lastSup->id] ?? null)->not->toBeNull();
+});
+
+test('reception CreateAppointment and ExpenseResource combine free typing with quick datalist choices for prices', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $spec = Specialty::query()->create(['name' => 'طوارئ', 'slug' => 'emergency', 'default_commission_percent' => 50, 'is_active' => true]);
+    $doc = Doctor::query()->create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. طوارئ حر',
+        'slug' => 'doc-free-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+    $service = Service::query()->create([
+        'specialty_id' => $spec->id,
+        'name' => 'طوارئ1',
+        'price_piasters' => 1000,
+        'is_active' => true,
+    ]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    // Staff picks service and types a custom unit price (135.50 EGP) + custom partial payment (75 EGP)
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'specialty_id' => $spec->id,
+            'doctor_id' => $doc->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $service->id, 'unit_price_egp' => '135.5', 'quantity' => 2],
+            ],
+            'patient_name' => 'سمير حر',
+            'patient_phone' => '01077889900',
+            'payment_choice' => 'partial',
+            'amount_egp' => '75',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $appt = Appointment::query()->latest('id')->firstOrFail();
+    expect($appt->total_piasters)->toBe(27100) // 135.50 * 2 = 271.00
+        ->and($appt->paid_piasters)->toBe(7500)
+        ->and($appt->doctor_share_piasters)->toBe(13550);
+
+    // Expense accepts non-multiple custom amounts like 137.50 EGP via CreateExpense
+    Livewire::test(\App\Filament\Resources\Expenses\Pages\CreateExpense::class)
+        ->fillForm([
+            'category' => \App\Enums\ExpenseCategory::PettyCash->value,
+            'title' => 'نثرية مخصصة',
+            'amount_piasters' => '137.5',
+            'payment_method' => PaymentMethod::Cash->value,
+            'expense_date' => $today,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(\App\Models\Expense::query()->where('title', 'نثرية مخصصة')->value('amount_piasters'))->toBe(13750);
+    expect(\App\Support\Money::egpDatalistOptions(allowZero: true))->toContain('0', '10', '100', '20000');
 });

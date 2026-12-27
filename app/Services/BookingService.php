@@ -57,7 +57,7 @@ class BookingService
         ?Specialty $specialty = null,
     ): Appointment {
         [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
-        $resolvedLines = $this->resolveServiceLines($serviceLines);
+        $resolvedLines = $this->resolveServiceLines($serviceLines, $source === AppointmentSource::Walkin && $staff !== null);
         $isWalkin = $source === AppointmentSource::Walkin;
 
         if ($doctor === null && ! $isWalkin) {
@@ -264,7 +264,7 @@ class BookingService
         array $serviceLines = [],
     ): Appointment {
         [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
-        $resolvedLines = $this->resolveServiceLines($serviceLines);
+        $resolvedLines = $this->resolveServiceLines($serviceLines, $source === AppointmentSource::Walkin && $staff !== null);
 
         if ($resolvedLines !== []) {
             $prostheticPricePiasters = $this->sumServiceLines($resolvedLines);
@@ -296,12 +296,6 @@ class BookingService
         if ($prostheticCostPiasters > 0 && ! $dentalLab) {
             throw ValidationException::withMessages([
                 'dental_lab_id' => 'اختر شركة التركيبات.',
-            ]);
-        }
-
-        if ($prostheticCostPiasters === 0 && (! $explicitZeroCost || blank($zeroCostReason))) {
-            throw ValidationException::withMessages([
-                'prosthetic_cost' => 'لا يمكن تسجيل تركيبة بتكلفة صفر دون تأكيد صريح وكتابة السبب أو تحديد شركة التركيبات والتكلفة.',
             ]);
         }
 
@@ -460,7 +454,7 @@ class BookingService
         array $serviceLines = [],
     ): Appointment {
         [$normalizedPhone, $cleanName, $patient] = $this->resolvePatient($patientName, $patientPhone);
-        $resolvedLines = $this->resolveServiceLines($serviceLines);
+        $resolvedLines = $this->resolveServiceLines($serviceLines, $source === AppointmentSource::Walkin && $staff !== null);
 
         if ($resolvedLines !== []) {
             $totalPricePiasters = $this->sumServiceLines($resolvedLines);
@@ -651,7 +645,7 @@ class BookingService
             ]);
         }
 
-        $resolvedLines = $this->resolveServiceLines($serviceLines);
+        $resolvedLines = $this->resolveServiceLines($serviceLines, $source === AppointmentSource::Walkin && $staff !== null);
         $services = $resolvedLines === [] && ! empty($serviceIds)
             ? Service::query()->whereIn('id', $serviceIds)->where('is_active', true)->get()
             : collect();
@@ -948,10 +942,10 @@ class BookingService
     }
 
     /**
-     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null}>  $serviceLines
+     * @param  array<int, array{service_id?: int|string|null, quantity?: int|string|null, unit_price_piasters?: int|string|null}>  $serviceLines
      * @return array<int, array{service: Service, quantity: int, unit_price_piasters: int, line_total_piasters: int}>
      */
-    protected function resolveServiceLines(array $serviceLines): array
+    protected function resolveServiceLines(array $serviceLines, bool $allowCustomLinePrices = false): array
     {
         $normalized = [];
         foreach ($serviceLines as $line) {
@@ -960,7 +954,14 @@ class BookingService
                 continue;
             }
             $qty = max(1, min(99, (int) ($line['quantity'] ?? 1)));
-            $normalized[] = ['service_id' => (int) $sid, 'quantity' => $qty];
+            $customPrice = $allowCustomLinePrices && array_key_exists('unit_price_piasters', $line) && $line['unit_price_piasters'] !== null && $line['unit_price_piasters'] !== ''
+                ? max(0, (int) $line['unit_price_piasters'])
+                : null;
+            $normalized[] = [
+                'service_id' => (int) $sid,
+                'quantity' => $qty,
+                'unit_price_piasters' => $customPrice,
+            ];
         }
 
         if ($normalized === []) {
@@ -980,11 +981,12 @@ class BookingService
             if (! $service) {
                 continue;
             }
+            $unitPrice = $row['unit_price_piasters'] ?? (int) $service->price_piasters;
             $resolved[] = [
                 'service' => $service,
                 'quantity' => $row['quantity'],
-                'unit_price_piasters' => (int) $service->price_piasters,
-                'line_total_piasters' => (int) $service->price_piasters * $row['quantity'],
+                'unit_price_piasters' => $unitPrice,
+                'line_total_piasters' => $unitPrice * $row['quantity'],
                 'is_supplies' => $service->isSuppliesService(),
             ];
         }

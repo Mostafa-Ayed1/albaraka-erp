@@ -138,16 +138,6 @@ class AppointmentResource extends Resource
                             ->label('مبلغ المستلزمات المخصوم أولاً')
                             ->formatStateUsing(fn (int $state): string => Money::format($state))
                             ->visible(fn (Appointment $record): bool => $record->supplies_cost_piasters > 0),
-                        TextEntry::make('nurse.name')
-                            ->label('الممرضة')
-                            ->visible(fn (Appointment $record): bool => $record->nurse_id !== null),
-                        TextEntry::make('nurse_fee_piasters')
-                            ->label('أجر الممرضة المخصوم أولاً')
-                            ->formatStateUsing(fn (int $state): string => Money::format($state))
-                            ->visible(fn (Appointment $record): bool => $record->nurse_fee_piasters > 0),
-                        TextEntry::make('zero_cost_reason')
-                            ->label('سبب تسجيل التكلفة صفر صراحة')
-                            ->visible(fn (Appointment $record): bool => $record->explicit_zero_cost),
                         TextEntry::make('consultation_doctor_share_piasters')
                             ->label('نصيب الطبيب من الكشف')
                             ->formatStateUsing(fn (int $state, Appointment $record): string => Money::format($state) . ($record->consultation_commission_percent ? " ({$record->consultation_commission_percent}%)" : ''))

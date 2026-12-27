@@ -89,4 +89,41 @@ final class Money
 
         return $options;
     }
+
+    /**
+     * Build quick EGP numeric suggestions for HTML5 datalist inputs (allowing both free typing and quick pick).
+     *
+     * @return array<int, string>
+     */
+    public static function egpDatalistOptions(
+        bool $allowZero = false,
+        ?int $extraPiasters = null,
+    ): array {
+        $values = [];
+
+        if ($allowZero) {
+            $values[] = '0';
+        }
+
+        for ($v = 10; $v <= 500; $v += 10) {
+            $values[] = (string) $v;
+        }
+
+        for ($v = 550; $v <= 2000; $v += 50) {
+            $values[] = (string) $v;
+        }
+
+        foreach ([2500, 3000, 3500, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000] as $v) {
+            $values[] = (string) $v;
+        }
+
+        if ($extraPiasters !== null && $extraPiasters >= 0) {
+            $extraVal = self::toEgpInput($extraPiasters);
+            if (! in_array($extraVal, $values, true)) {
+                $values[] = $extraVal;
+            }
+        }
+
+        return $values;
+    }
 }

@@ -40,8 +40,10 @@
                 'gradient' => 'linear-gradient(135deg, #F43F5E 0%, #E11D48 100%)',
             ],
             [
-                'title' => 'المرتبات والسلف والتمريض',
-                'subtitle' => 'مرتبات: ' . $fmt($salariesPaid) . ' · سلف: ' . $fmt($advances) . ' · تمريض: ' . $fmt($nurseEarnings),
+                'title' => $nurseEarnings > 0 ? 'المرتبات والسلف والتمريض' : 'المرتبات والسلف',
+                'subtitle' => $nurseEarnings > 0
+                    ? 'مرتبات: ' . $fmt($salariesPaid) . ' · سلف: ' . $fmt($advances) . ' · تمريض: ' . $fmt($nurseEarnings)
+                    : 'مرتبات: ' . $fmt($salariesPaid) . ' · سلف: ' . $fmt($advances),
                 'amount' => $salariesAndAdvances,
                 'gradient' => 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)',
             ],

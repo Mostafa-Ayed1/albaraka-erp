@@ -177,12 +177,19 @@
 
                     <label class="brk-extpay-field">
                         <span class="brk-extpay-label">المبلغ (ج.م)</span>
-                        <select wire:model="amountEgp" class="brk-extpay-control" dir="ltr">
-                            <option value="">اختر المبلغ...</option>
+                        <input type="number"
+                               step="0.01"
+                               min="0.01"
+                               list="brk-extpay-amounts"
+                               wire:model="amountEgp"
+                               placeholder="اكتب المبلغ أو اختر..."
+                               class="brk-extpay-control"
+                               dir="ltr" />
+                        <datalist id="brk-extpay-amounts">
                             @foreach($amountOptions as $val => $label)
                                 <option value="{{ $val }}">{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </datalist>
                         @error('amountEgp')
                             <span class="block text-xs text-danger-600">{{ $message }}</span>
                         @enderror

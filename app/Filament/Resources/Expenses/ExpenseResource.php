@@ -116,11 +116,14 @@ class ExpenseResource extends Resource
                             ->required(fn (Get $get): bool => self::categoryValue($get) !== ExpenseCategory::EmployeeAdvance->value)
                             ->maxLength(180),
 
-                        Select::make('amount_piasters')
+                        TextInput::make('amount_piasters')
                             ->label('المبلغ (ج.م)')
-                            ->options(fn (?Expense $record): array => Money::egpSelectOptions(allowZero: false, extraPiasters: $record?->amount_piasters))
-                            ->searchable()
-                            ->optionsLimit(1500)
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->step('any')
+                            ->suffix('ج.م')
+                            ->placeholder('اكتب أو اختر...')
+                            ->datalist(fn (?Expense $record): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $record?->amount_piasters))
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state))
