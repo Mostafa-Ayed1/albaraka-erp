@@ -279,11 +279,13 @@ class FinancialReportService
                 $amount = (int) $tx->amount_piasters;
                 $shiftsData[$sKey]['partner_payments_piasters'] += $amount;
 
-                $pKind = $tx->partner_kind instanceof PartnerKind ? $tx->partner_kind->value : (string) $tx->partner_kind;
-                if ($pKind === PartnerKind::ExternalLab->value && $tx->doctor_id !== null) {
-                    $deduction25 = intdiv(($amount * 25) + 50, 100);
-                    $shiftsData[$sKey]['doctor_share_piasters'] -= $deduction25;
-                    $shiftsData[$sKey]['center_share_piasters'] -= ($amount - $deduction25);
+                if ($tx->doctor_id !== null) {
+                    $pKind = $tx->partner_kind instanceof PartnerKind
+                        ? $tx->partner_kind
+                        : PartnerKind::from((string) $tx->partner_kind);
+                    $deduction = $pKind->doctorDeductionPiasters($amount);
+                    $shiftsData[$sKey]['doctor_share_piasters'] -= $deduction;
+                    $shiftsData[$sKey]['center_share_piasters'] -= ($amount - $deduction);
                 }
             }
         }
@@ -503,14 +505,15 @@ class FinancialReportService
             $doctorBuckets[$docId]['total_center_piasters'] += (int) $appt->center_share_piasters;
         }
 
-        // Deduct 25% of external lab payments recorded for a lab doctor from that doctor's fees
+        // Deduct partner payments recorded for a doctor:
+        // - ExternalLab: 25% from doctor, 75% from center
+        // - Prosthetic: 100% from doctor, 0% from center
         foreach ($filteredPartnerTxs as $tx) {
             $txKind = $tx->tx_kind instanceof DentalLabTransactionKind
                 ? $tx->tx_kind
                 : DentalLabTransactionKind::from((string) $tx->tx_kind);
-            $pKind = $tx->partner_kind instanceof PartnerKind ? $tx->partner_kind->value : (string) $tx->partner_kind;
 
-            if ($txKind !== DentalLabTransactionKind::Payment || $pKind !== PartnerKind::ExternalLab->value || $tx->doctor_id === null) {
+            if ($txKind !== DentalLabTransactionKind::Payment || $tx->doctor_id === null) {
                 continue;
             }
 
@@ -527,11 +530,14 @@ class FinancialReportService
             ];
 
             $amount = (int) $tx->amount_piasters;
-            $deduction25 = intdiv(($amount * 25) + 50, 100);
+            $pKind = $tx->partner_kind instanceof PartnerKind
+                ? $tx->partner_kind
+                : PartnerKind::from((string) $tx->partner_kind);
+            $deduction = $pKind->doctorDeductionPiasters($amount);
 
-            $doctorBuckets[$docId]['procedure_doc_piasters'] -= $deduction25;
-            $doctorBuckets[$docId]['total_doc_piasters'] -= $deduction25;
-            $doctorBuckets[$docId]['total_center_piasters'] -= ($amount - $deduction25);
+            $doctorBuckets[$docId]['procedure_doc_piasters'] -= $deduction;
+            $doctorBuckets[$docId]['total_doc_piasters'] -= $deduction;
+            $doctorBuckets[$docId]['total_center_piasters'] -= ($amount - $deduction);
         }
 
         $doctorRows = collect($doctorBuckets)

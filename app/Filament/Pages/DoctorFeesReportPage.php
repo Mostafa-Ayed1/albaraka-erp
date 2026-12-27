@@ -264,12 +264,12 @@ class DoctorFeesReportPage extends Page
             )
             ->get();
 
-        $externalPayments = DentalLabTransaction::query()
+        $partnerPayments = DentalLabTransaction::query()
             ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
             ->join('doctors', 'doctors.id', '=', 'dental_lab_transactions.doctor_id')
             ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
             ->where('dental_lab_transactions.kind', DentalLabTransactionKind::Payment->value)
-            ->where('dental_labs.kind', PartnerKind::ExternalLab->value)
+            ->whereIn('dental_labs.kind', [PartnerKind::ExternalLab->value, PartnerKind::Prosthetic->value])
             ->whereNotNull('dental_lab_transactions.doctor_id')
             ->whereBetween('dental_lab_transactions.occurred_at', [$fromUtc, $toUtc])
             ->when($workstation !== null, function (Builder $q) use ($workstation, $wsSpecialtyIds): void {
@@ -306,12 +306,13 @@ class DoctorFeesReportPage extends Page
                 'specialties.name as specialty_name',
                 'specialties.default_commission_percent as specialty_commission_percent',
                 'specialties.fixed_doctor_fee_piasters as specialty_fixed_fee_piasters',
+                'dental_labs.kind as partner_kind',
                 'dental_lab_transactions.amount_piasters',
                 'dental_lab_transactions.occurred_at',
             ]);
 
         if ($shiftFilter !== null) {
-            $externalPayments = $externalPayments->filter(
+            $partnerPayments = $partnerPayments->filter(
                 fn ($tx): bool => WorkShift::fromCarbon(Carbon::parse($tx->occurred_at)) === $shiftFilter,
             );
         }
@@ -332,7 +333,7 @@ class DoctorFeesReportPage extends Page
             ];
         }
 
-        foreach ($externalPayments as $tx) {
+        foreach ($partnerPayments as $tx) {
             $docId = (int) $tx->doctor_id;
             if (! isset($buckets[$docId])) {
                 $buckets[$docId] = [
@@ -349,10 +350,13 @@ class DoctorFeesReportPage extends Page
             }
 
             $amount = (int) $tx->amount_piasters;
-            $deduction25 = intdiv(($amount * 25) + 50, 100);
+            $pKind = $tx->partner_kind instanceof PartnerKind
+                ? $tx->partner_kind
+                : PartnerKind::from((string) $tx->partner_kind);
+            $doctorDeduction = $pKind->doctorDeductionPiasters($amount);
 
             $buckets[$docId]['lab_deduction_piasters'] += $amount;
-            $buckets[$docId]['due_piasters'] -= $deduction25;
+            $buckets[$docId]['due_piasters'] -= $doctorDeduction;
         }
 
         return collect($buckets)

@@ -25,4 +25,17 @@ enum PartnerKind: string implements HasLabel, HasColor
             self::ExternalLab => 'info',
         };
     }
+
+    /**
+     * Amount (in piasters) deducted from the linked doctor's fees for a partner payment.
+     */
+    public function doctorDeductionPiasters(int $amountPiasters): int
+    {
+        $amount = max(0, $amountPiasters);
+
+        return match ($this) {
+            self::Prosthetic => $amount,
+            self::ExternalLab => intdiv(($amount * 25) + 50, 100),
+        };
+    }
 }
