@@ -40,7 +40,7 @@ class DentalLabService
         ?string $prostheticDescription,
         User $by,
         ?int $consultationFeePiasters = null,
-        ?int $consultationCommissionPercent = null,
+        float|int|null $consultationCommissionPercent = null,
         bool $explicitZeroCost = false,
         ?string $zeroCostReason = null,
         ?Employee $nurse = null,
@@ -76,7 +76,7 @@ class DentalLabService
         ?Doctor $referringDoctor,
         User $by,
         ?int $consultationFeePiasters = null,
-        ?int $consultationCommissionPercent = null,
+        float|int|null $consultationCommissionPercent = null,
         ?Employee $nurse = null,
         int $nurseFeePiasters = 0,
     ): Appointment {
@@ -115,9 +115,9 @@ class DentalLabService
         ?string $description,
         string $defaultDescription,
         ?string $labMode,
-        int $procedureCommissionPercent,
+        float|int $procedureCommissionPercent,
         ?int $consultationFeePiasters,
-        ?int $consultationCommissionPercent,
+        float|int|null $consultationCommissionPercent,
         ?Doctor $referringDoctor,
         User $by,
         bool $explicitZeroCost = false,
@@ -210,7 +210,7 @@ class DentalLabService
             $consultPercent = $consultationCommissionPercent
                 ?? $locked->consultation_commission_percent
                 ?? ($locked->doctor?->effectiveCommissionPercent() ?? 0);
-            $consultPercent = max(0, min(100, $consultPercent));
+            $consultPercent = max(0.0, min(100.0, (float) $consultPercent));
 
             $splits = $this->calculator->calculateWithConsultation(
                 $invoiceTotalPiasters,

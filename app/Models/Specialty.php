@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\PercentCast;
 use App\Support\SlugGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -132,7 +133,7 @@ class Specialty extends Model
     protected function casts(): array
     {
         return [
-            'default_commission_percent' => 'integer',
+            'default_commission_percent' => PercentCast::class,
             'fixed_doctor_fee_piasters' => 'integer',
             'is_active' => 'boolean',
             'sort_order' => 'integer',

@@ -35,7 +35,7 @@ class SpecialtiesTable
                     ->label('نسبة / أجر الحالة')
                     ->state(fn (Specialty $record): string => $record->fixed_doctor_fee_piasters > 0
                         ? 'ثابت ' . Money::format($record->fixed_doctor_fee_piasters) . ' / حالة'
-                        : (($record->default_commission_percent ?? 0) . '%'))
+                        : (Money::formatPercent($record->default_commission_percent) . '%'))
                     ->badge()
                     ->color(fn (Specialty $record): string => $record->fixed_doctor_fee_piasters > 0 ? 'success' : 'info')
                     ->sortable(),

@@ -30,18 +30,20 @@ class SpecialtyForm
                     ->nullable()
                     ->minValue(0)
                     ->maxValue(100)
+                    ->step('any')
                     ->suffix('%')
                     ->placeholder('0')
                     ->live()
                     ->disabled(fn (Get $get): bool => filled($get('fixed_doctor_fee_piasters')) && (float) $get('fixed_doctor_fee_piasters') > 0)
-                    ->dehydrateStateUsing(function (mixed $state, Get $get): ?int {
+                    ->formatStateUsing(fn (mixed $state): ?string => $state !== null && $state !== '' ? Money::formatPercent((float) $state) : null)
+                    ->dehydrateStateUsing(function (mixed $state, Get $get): ?float {
                         if (filled($get('fixed_doctor_fee_piasters')) && (float) $get('fixed_doctor_fee_piasters') > 0) {
                             return null;
                         }
 
-                        return filled($state) ? (int) $state : null;
+                        return filled($state) ? round(max(0.0, min(100.0, (float) $state)), 2) : null;
                     })
-                    ->helperText('تُحسب نسبة أطباء التخصص بناءً على هذه النسبة ما لم يُحدَّد مبلغ ثابت لكل حالة.'),
+                    ->helperText('تُحسب نسبة أطباء التخصص بناءً على هذه النسبة (تقبل الكسور مثل 47.5%) ما لم يُحدَّد مبلغ ثابت لكل حالة.'),
                 TextInput::make('fixed_doctor_fee_piasters')
                     ->label('أو قيمة ثابتة لكل كشف / حالة (ج.م)')
                     ->numeric()

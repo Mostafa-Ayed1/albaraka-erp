@@ -154,13 +154,13 @@ class SettlementActions
                                     return new HtmlString(sprintf(
                                         '<div class="space-y-1 text-sm">
                                             <div>إجمالي الفاتورة التلقائي (كشف + تركيبة): <strong>%s</strong></div>
-                                            <div>1) الكشف (<strong>%s</strong>): دكتور (%d%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
+                                            <div>1) الكشف (<strong>%s</strong>): دكتور (%s%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
                                             <div>2) صافي التركيبة (<strong>%s</strong> − <strong>%s</strong> تكلفة − <strong>%s</strong> تمريض = <strong>%s</strong>): دكتور (50%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
                                             <div class="pt-1 border-t">الإجمالي الكلي: نصيب الطبيب <strong class="text-primary">%s</strong> · نصيب المركز <strong class="text-success">%s</strong></div>
                                         </div>',
                                         e(Money::format($total)),
                                         e(Money::format($defaultConsultFee)),
-                                        $defaultConsultPercent,
+                                        e(Money::formatPercent($defaultConsultPercent)),
                                         e(Money::format($splits['consult_doctor'])),
                                         e(Money::format($splits['consult_center'])),
                                         e(Money::format($servicePrice)),
@@ -348,13 +348,13 @@ class SettlementActions
                                     return new HtmlString(sprintf(
                                         '<div class="space-y-1 text-sm">
                                             <div>إجمالي الفاتورة التلقائي: <strong>%s</strong></div>
-                                            <div>1) الكشف (<strong>%s</strong>): دكتور (%d%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
+                                            <div>1) الكشف (<strong>%s</strong>): دكتور (%s%%) <strong>%s</strong> · مركز <strong>%s</strong></div>
                                             <div>2) صافي المعمل (<strong>%s</strong>%s = <strong>%s</strong>): دكتور (25%%) <strong>%s</strong> · مركز (75%%) <strong>%s</strong></div>
                                             <div class="pt-1 border-t">الإجمالي الكلي: نصيب الطبيب <strong class="text-primary">%s</strong> · نصيب المركز <strong class="text-success">%s</strong></div>
                                         </div>',
                                         e(Money::format($total)),
                                         e(Money::format($defaultConsultFee)),
-                                        $defaultConsultPercent,
+                                        e(Money::formatPercent($defaultConsultPercent)),
                                         e(Money::format($splits['consult_doctor'])),
                                         e(Money::format($splits['consult_center'])),
                                         e(Money::format($servicePrice)),

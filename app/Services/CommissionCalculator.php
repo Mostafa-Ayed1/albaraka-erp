@@ -129,16 +129,16 @@ class CommissionCalculator
      *
      * @return array{doctor: int, center: int}
      */
-    public function split(int $netAmountPiasters, int $doctorPercent): array
+    public function split(int $netAmountPiasters, float|int $doctorPercent): array
     {
         $net = max(0, $netAmountPiasters);
-        $pct = max(0, min(100, $doctorPercent));
+        $bps = (int) round(max(0.0, min(100.0, (float) $doctorPercent)) * 100);
 
-        if ($net === 0 || $pct === 0) {
+        if ($net === 0 || $bps === 0) {
             return ['doctor' => 0, 'center' => $net];
         }
 
-        $doctorShare = intdiv(($net * $pct) + 50, 100);
+        $doctorShare = intdiv(($net * $bps) + 5000, 10000);
 
         return [
             'doctor' => $doctorShare,
@@ -157,14 +157,14 @@ class CommissionCalculator
     }
 
     /**
-     * @return array{net: int, doctor: int, center: int, percent: ?int}
+     * @return array{net: int, doctor: int, center: int, percent: float|int|null}
      */
     public function calculateEmergency(
         int $totalPricePiasters,
         int $suppliesCostPiasters,
         int $nurseFeePiasters,
         bool $hasDoctor,
-        ?int $doctorPercent = null,
+        float|int|null $doctorPercent = null,
         ?int $fixedDoctorFeePiasters = null,
         int $billedSuppliesPiasters = 0,
     ): array {
@@ -215,10 +215,10 @@ class CommissionCalculator
     public function calculateWithConsultation(
         int $invoiceTotalPiasters,
         int $consultFeePiasters,
-        int $consultPercent,
+        float|int $consultPercent,
         int $partnerCostPiasters,
         int $nurseFeePiasters,
-        int $procedurePercent,
+        float|int $procedurePercent,
         int $suppliesCostPiasters = 0,
     ): array {
         $consultSplit = $this->split($consultFeePiasters, $consultPercent);

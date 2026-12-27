@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\PercentCast;
 use App\Enums\AppointmentSource;
 use App\Enums\AppointmentStatus;
 use App\Enums\AppointmentType;
@@ -78,14 +79,14 @@ class Appointment extends Model
             'home_visit_fee_piasters' => 'integer',
             'total_piasters' => 'integer',
             'consultation_fee_piasters' => 'integer',
-            'consultation_commission_percent' => 'integer',
+            'consultation_commission_percent' => PercentCast::class,
             'consultation_doctor_share_piasters' => 'integer',
             'consultation_center_share_piasters' => 'integer',
             'prosthetic_cost_piasters' => 'integer',
             'explicit_zero_cost' => 'boolean',
             'supplies_cost_piasters' => 'integer',
             'nurse_fee_piasters' => 'integer',
-            'doctor_commission_percent' => 'integer',
+            'doctor_commission_percent' => PercentCast::class,
             'doctor_share_piasters' => 'integer',
             'center_share_piasters' => 'integer',
             'paid_piasters' => 'integer',

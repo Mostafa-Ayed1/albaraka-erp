@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\PercentCast;
 use App\Support\Money;
 use App\Support\SlotFormatter;
 use App\Support\SlugGenerator;
@@ -41,7 +42,7 @@ class Doctor extends Model
     {
         return [
             'fee_piasters' => 'integer',
-            'commission_percent' => 'integer',
+            'commission_percent' => PercentCast::class,
             'is_available' => 'boolean',
         ];
     }
@@ -113,7 +114,7 @@ class Doctor extends Model
         return ($fixed !== null && $fixed > 0) ? (int) $fixed : null;
     }
 
-    public function effectiveCommissionPercent(): ?int
+    public function effectiveCommissionPercent(): int|float|null
     {
         if ($this->effectiveFixedFeePiasters() !== null) {
             return null;

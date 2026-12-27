@@ -46,6 +46,18 @@ final class Money
         return sprintf('%s%s.%02d ج.م', $sign, $formattedWhole, $rem);
     }
 
+    public static function formatPercent(float|int|null $percent): string
+    {
+        if ($percent === null) {
+            return '0';
+        }
+
+        $formatted = number_format((float) $percent, 2, '.', '');
+        $trimmed = rtrim(rtrim($formatted, '0'), '.');
+
+        return $trimmed === '' ? '0' : $trimmed;
+    }
+
     /**
      * Build EGP dropdown options from $min to $max in $step increments.
      *

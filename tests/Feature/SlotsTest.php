@@ -294,3 +294,61 @@ test('doctor form defaults all seven weekdays and specialty automatically resolv
         ->callTableAction('delete', $eyeSpec);
     expect($eyeSpec->fresh()->trashed())->toBeTrue();
 });
+
+test('specialty commission accepts decimal percentages like 47.5 and calculates exact doctor fees', function (): void {
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Specialties\Pages\CreateSpecialty::class)
+        ->fillForm([
+            'name' => 'باطنة كسور',
+            'default_commission_percent' => '47.5',
+            'is_active' => true,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $specialty = Specialty::query()->where('name', 'باطنة كسور')->firstOrFail();
+    expect($specialty->default_commission_percent)->toBe(47.5);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Specialties\Pages\ListSpecialties::class)
+        ->assertSee('47.5%');
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Specialties\Pages\EditSpecialty::class, ['record' => $specialty->getKey()])
+        ->assertFormSet(['default_commission_percent' => '47.5'])
+        ->fillForm(['default_commission_percent' => '47.5'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($specialty->fresh()->default_commission_percent)->toBe(47.5);
+
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. نسبة عشرية',
+        'slug' => 'doc-dec-' . uniqid(),
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+    $appt = app(\App\Services\BookingService::class)->createClinic(
+        $doctor,
+        $today,
+        null,
+        'مريض عشري',
+        '01055667788',
+        \App\Enums\AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => \App\Enums\PaymentMethod::Cash],
+        $owner,
+    );
+
+    expect($appt->doctor_commission_percent)->toBe(47.5)
+        ->and($appt->doctor_share_piasters)->toBe(9500)
+        ->and($appt->center_share_piasters)->toBe(10500);
+
+    \Livewire\Livewire::test(\App\Filament\Pages\DoctorFeesReportPage::class)
+        ->assertSee('47.50%')
+        ->assertSee('95.00');
+});
