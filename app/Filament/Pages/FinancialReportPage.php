@@ -2,7 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\WorkShift;
+use App\Models\User;
 use App\Models\Workstation;
 use App\Services\FinancialReportService;
 use BackedEnum;
@@ -32,9 +32,9 @@ class FinancialReportPage extends Page
 
     public string $toDate = '';
 
-    public string $shift = 'all';
-
     public string $workstationId = 'all';
+
+    public string $userId = 'all';
 
     public static function canAccess(): bool
     {
@@ -81,14 +81,24 @@ class FinancialReportPage extends Page
         $this->preset = 'custom';
     }
 
-    public function applyShift(string $shift): void
-    {
-        $this->shift = $shift;
-    }
-
     public function applyWorkstation(string $workstationId): void
     {
         $this->workstationId = $workstationId;
+    }
+
+    public function applyUser(string $userId): void
+    {
+        $this->userId = $userId;
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function getUsersProperty(): Collection
+    {
+        return User::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     /**
@@ -117,11 +127,15 @@ class FinancialReportPage extends Page
             ? Workstation::with(['specialties', 'users'])->find((int) $this->workstationId)
             : null;
 
+        $staffUser = ($this->userId !== '' && $this->userId !== 'all')
+            ? User::query()->find((int) $this->userId)
+            : null;
+
         return app(FinancialReportService::class)->summarize(
             $from,
             $to,
-            WorkShift::tryFromNullable($this->shift),
             $workstation,
+            $staffUser,
         );
     }
 }

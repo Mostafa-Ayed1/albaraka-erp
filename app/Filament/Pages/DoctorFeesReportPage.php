@@ -6,12 +6,12 @@ use App\Enums\AppointmentStatus;
 use App\Enums\DentalLabTransactionKind;
 use App\Enums\PartnerKind;
 use App\Enums\PaymentKind;
-use App\Enums\WorkShift;
 use App\Models\Appointment;
 use App\Models\DentalLabTransaction;
 use App\Models\Doctor;
 use App\Models\Payment;
 use App\Models\Specialty;
+use App\Models\User;
 use App\Models\Workstation;
 use App\Services\CommissionCalculator;
 use App\Support\Money;
@@ -48,9 +48,9 @@ class DoctorFeesReportPage extends Page
 
     public string $doctorId = '';
 
-    public string $shift = '';
-
     public string $workstationId = '';
+
+    public string $userId = '';
 
     public static function canAccess(): bool
     {
@@ -72,19 +72,24 @@ class DoctorFeesReportPage extends Page
         $this->search = '';
         $this->specialtyId = '';
         $this->doctorId = '';
-        $this->shift = '';
         $this->workstationId = '';
+        $this->userId = '';
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function getUsersProperty(): Collection
+    {
+        return User::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     public function updatedWorkstationId(): void
     {
         $this->specialtyId = '';
         $this->doctorId = '';
-    }
-
-    public function selectShift(string $shift): void
-    {
-        $this->shift = $shift;
     }
 
     /**
@@ -139,46 +144,7 @@ class DoctorFeesReportPage extends Page
      */
     public function getRowsProperty(): array
     {
-        return $this->queryRows(WorkShift::tryFromNullable($this->shift));
-    }
-
-    /**
-     * @return array{
-     *     is_single_day: bool,
-     *     items: array<string, array{key: string, label: string, time_range: string, due_piasters: int, net_piasters: int}>,
-     *     total: array{due_piasters: int, net_piasters: int}
-     * }
-     */
-    public function getShiftTotalsProperty(): array
-    {
-        [$from, $to] = $this->resolvedDateRange();
-        $items = [];
-        $totalDue = 0;
-        $totalNet = 0;
-
-        foreach (WorkShift::cases() as $s) {
-            $rows = $this->queryRows($s);
-            $due = (int) collect($rows)->sum('due_piasters');
-            $net = (int) collect($rows)->sum('net_piasters');
-            $items[$s->value] = [
-                'key' => $s->value,
-                'label' => $s->shortLabel(),
-                'time_range' => $s->timeRangeLabel(),
-                'due_piasters' => $due,
-                'net_piasters' => $net,
-            ];
-            $totalDue += $due;
-            $totalNet += $net;
-        }
-
-        return [
-            'is_single_day' => $from === $to,
-            'items' => $items,
-            'total' => [
-                'due_piasters' => $totalDue,
-                'net_piasters' => $totalNet,
-            ],
-        ];
+        return $this->queryRows();
     }
 
     /**
@@ -218,7 +184,7 @@ class DoctorFeesReportPage extends Page
      *     due_piasters: int,
      * }>
      */
-    private function queryRows(?WorkShift $shiftFilter): array
+    private function queryRows(): array
     {
         [$from, $to] = $this->resolvedDateRange();
         $workstation = $this->resolvedWorkstation();
@@ -257,9 +223,15 @@ class DoctorFeesReportPage extends Page
             })
             ->orderBy('paid_at')
             ->orderBy('id')
-            ->get(['appointment_id', 'kind', 'amount_piasters', 'paid_at']);
+            ->get(['appointment_id', 'kind', 'amount_piasters', 'paid_at', 'received_by']);
 
-        $paidApptIds = $periodPayments->pluck('appointment_id')->unique()->filter()->values()->all();
+        $uidFilter = $this->userId !== '' ? (int) $this->userId : null;
+        $filteredPaymentSubset = $uidFilter !== null
+            ? $periodPayments->filter(fn (Payment $p): bool => (int) $p->received_by === $uidFilter)
+            : $periodPayments;
+
+        $paidApptIds = $filteredPaymentSubset->pluck('appointment_id')->unique()->filter()->values()->all();
+        $relevantApptsPaymentIds = $periodPayments->whereIn('appointment_id', $paidApptIds);
 
         $priorPaidByAppt = ! empty($paidApptIds)
             ? Payment::query()
@@ -299,17 +271,11 @@ class DoctorFeesReportPage extends Page
             : [];
 
         $paymentEvents = app(CommissionCalculator::class)->computePaymentEarnedEvents(
-            $periodPayments,
+            $uidFilter !== null ? $relevantApptsPaymentIds : $periodPayments,
             $priorPaidByAppt,
             $appointmentsById,
+            $uidFilter,
         );
-
-        if ($shiftFilter !== null) {
-            $paymentEvents = array_values(array_filter(
-                $paymentEvents,
-                fn (array $ev): bool => $ev['shift'] === $shiftFilter,
-            ));
-        }
 
         $partnerPayments = DentalLabTransaction::query()
             ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
@@ -319,6 +285,7 @@ class DoctorFeesReportPage extends Page
             ->whereIn('dental_labs.kind', [PartnerKind::ExternalLab->value, PartnerKind::Prosthetic->value])
             ->whereNotNull('dental_lab_transactions.doctor_id')
             ->whereBetween('dental_lab_transactions.occurred_at', [$fromUtc, $toUtc])
+            ->when($uidFilter !== null, fn (Builder $q) => $q->where('dental_lab_transactions.recorded_by', $uidFilter))
             ->when($workstation !== null, function (Builder $q) use ($workstation, $wsSpecialtyIds): void {
                 $q->where(function (Builder $sub) use ($workstation, $wsSpecialtyIds): void {
                     if (! empty($wsSpecialtyIds)) {
@@ -355,14 +322,7 @@ class DoctorFeesReportPage extends Page
                 'specialties.fixed_doctor_fee_piasters as specialty_fixed_fee_piasters',
                 'dental_labs.kind as partner_kind',
                 'dental_lab_transactions.amount_piasters',
-                'dental_lab_transactions.occurred_at',
             ]);
-
-        if ($shiftFilter !== null) {
-            $partnerPayments = $partnerPayments->filter(
-                fn ($tx): bool => WorkShift::fromCarbon(Carbon::parse($tx->occurred_at)) === $shiftFilter,
-            );
-        }
 
         $buckets = [];
         foreach ($paymentEvents as $ev) {

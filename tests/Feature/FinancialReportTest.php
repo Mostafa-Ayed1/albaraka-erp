@@ -5,7 +5,6 @@ use App\Enums\AppointmentSource;
 use App\Enums\ExpenseCategory;
 use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
-use App\Enums\WorkShift;
 use App\Filament\Pages\ClinicRevenueReportPage;
 use App\Filament\Pages\DoctorFeesReportPage;
 use App\Filament\Pages\FinancialReportPage;
@@ -124,9 +123,9 @@ test('financial report aggregates income, supplies, external labs, prosthetic co
 });
 
 test('financial report page renders for owner and is forbidden for reception', function (): void {
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['name' => 'الإدارة']);
     $owner->assignRole('owner');
-    $reception = User::factory()->create();
+    $reception = User::factory()->create(['name' => 'استقبال']);
     $reception->assignRole('reception');
 
     $this->actingAs($reception);
@@ -147,9 +146,9 @@ test('financial report page renders for owner and is forbidden for reception', f
 test('clinic revenue report page renders, filters, exports csv for owner and forbids reception', function (): void {
     $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
 
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['name' => 'الإدارة']);
     $owner->assignRole('owner');
-    $reception = User::factory()->create();
+    $reception = User::factory()->create(['name' => 'استقبال']);
     $reception->assignRole('reception');
 
     $specialty = Specialty::query()->create([
@@ -204,9 +203,9 @@ test('clinic revenue report page renders, filters, exports csv for owner and for
 test('doctor fees report page renders, calculates net and percentage, exports csv for owner and forbids reception', function (): void {
     $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
 
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['name' => 'الإدارة']);
     $owner->assignRole('owner');
-    $reception = User::factory()->create();
+    $reception = User::factory()->create(['name' => 'استقبال']);
     $reception->assignRole('reception');
 
     $specialty = Specialty::query()->create([
@@ -265,7 +264,7 @@ test('doctor fees report page renders, calculates net and percentage, exports cs
         ->assertFileDownloaded();
 });
 
-test('reports split the day into three 8-hour shifts and compute exact daily total', function (): void {
+test('reports default to today and summarize daily totals cleanly without shift filters', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('owner');
     $this->actingAs($owner);
@@ -290,27 +289,12 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         $doctor->schedules()->create(['weekday' => $d, 'start_time' => '00:00', 'end_time' => '23:30', 'slot_minutes' => 30]);
     }
 
-    // Night shift booking + payment (02:00 AM -> 00:00..07:59)
-    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(0, 30));
-    app(BookingService::class)->createClinic(
-        $doctor,
-        $today,
-        '02:00',
-        'مريض ليلي',
-        '01011111111',
-        AppointmentSource::Walkin,
-        null,
-        ['choice' => 'full', 'method' => PaymentMethod::Cash],
-        $owner,
-    );
-
-    // Morning shift booking + payment (10:00 AM -> 08:00..15:59)
     $this->travelTo(Carbon::today('Africa/Cairo')->setTime(8, 30));
     app(BookingService::class)->createClinic(
         $doctor,
         $today,
         '10:00',
-        'مريض صباحي',
+        'مريض أول',
         '01022222222',
         AppointmentSource::Walkin,
         null,
@@ -318,18 +302,17 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         $owner,
     );
 
-    // Evening shift booking + payment (18:00 -> 16:00..23:59) with extra 300 EGP procedure
     $this->travelTo(Carbon::today('Africa/Cairo')->setTime(16, 30));
     app(BookingService::class)->createProsthetic(
         $doctor,
         $today,
         '18:00',
-        'مريض مسائي',
+        'مريض ثان',
         '01033333333',
         40000, // 400 EGP
         null,
         0,
-        'إجراء مسائي',
+        'إجراء إضافي',
         AppointmentSource::Walkin,
         null,
         ['choice' => 'full', 'method' => PaymentMethod::Instapay, 'reference' => 'IP-EV'],
@@ -337,49 +320,167 @@ test('reports split the day into three 8-hour shifts and compute exact daily tot
         null,
         null,
         true,
-        'إجراء مسائي بدون تكلفة معمل',
+        'إجراء بدون تكلفة معمل',
     );
 
     $service = app(FinancialReportService::class);
     $full = $service->summarize($today, $today);
 
-    expect($full['shifts']['is_single_day'])->toBeTrue()
-        ->and($full['shifts']['items'][WorkShift::Night->value]['collected_total_piasters'])->toBe(20000)
-        ->and($full['shifts']['items'][WorkShift::Morning->value]['collected_total_piasters'])->toBe(20000)
-        ->and($full['shifts']['items'][WorkShift::Evening->value]['collected_total_piasters'])->toBe(40000)
-        ->and($full['shifts']['total']['collected_total_piasters'])->toBe(80000)
-        ->and($full['income']['collected_total_piasters'])->toBe(80000);
-
-    $eveningOnly = $service->summarize($today, $today, WorkShift::Evening);
-    expect($eveningOnly['income']['collected_total_piasters'])->toBe(40000)
-        ->and($eveningOnly['doctors']['total_doctor_share_piasters'])->toBe(20000);
+    expect($full)->not->toHaveKey('shifts')
+        ->and($full['income']['collected_total_piasters'])->toBe(60000)
+        ->and($full['doctors']['total_doctor_share_piasters'])->toBe(30000);
 
     Livewire::test(FinancialReportPage::class)
         ->assertSet('preset', 'today')
         ->assertSet('fromDate', $today)
         ->assertSet('toDate', $today)
-        ->assertSee('توتال اليوم')
-        ->assertSee('الشيفت الصباحي')
-        ->assertSee('الشيفت المسائي')
-        ->assertSee('الشيفت الليلي')
-        ->call('applyShift', WorkShift::Evening->value)
-        ->assertSee('400.00');
+        ->assertSee('600.00')
+        ->assertDontSee('تقسيم اليوم إلى 3 شيفتات');
 
     Livewire::test(ClinicRevenueReportPage::class)
         ->assertSet('fromDate', $today)
         ->assertSet('toDate', $today)
-        ->assertSee('توتال اليوم (24 ساعة)')
-        ->assertSee('مريض صباحي')
-        ->assertSee('مريض مسائي')
-        ->call('selectShift', WorkShift::Morning->value)
-        ->assertSee('مريض صباحي')
-        ->assertDontSee('مريض مسائي');
+        ->assertSee('مريض أول')
+        ->assertSee('مريض ثان')
+        ->assertDontSee('الشيفت (8 ساعات)');
 
     Livewire::test(DoctorFeesReportPage::class)
         ->assertSet('fromDate', $today)
         ->assertSet('toDate', $today)
-        ->assertSee('توتال اليوم (24 ساعة)')
-        ->assertSee('400.00')
-        ->call('selectShift', WorkShift::Evening->value)
-        ->assertSee('200.00');
+        ->assertSee('600.00')
+        ->assertSee('300.00')
+        ->assertDontSee('الشيفت (8 ساعات)');
+});
+
+test('financial, clinic revenue, and doctor fees reports filter accurately by user account', function (): void {
+    $today = Carbon::today('Africa/Cairo')->toDateString();
+    $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
+
+    $owner = User::factory()->create(['name' => 'الإدارة']);
+    $owner->assignRole('owner');
+
+    $userOne = User::factory()->create(['name' => 'موظف شيفت أول']);
+    $userOne->assignRole('reception');
+
+    $userTwo = User::factory()->create(['name' => 'موظف شيفت ثان']);
+    $userTwo->assignRole('reception');
+
+    $specialty = Specialty::query()->create([
+        'name' => 'باطنة',
+        'slug' => 'int-user-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. نبيل صالح',
+        'slug' => 'doc-u-' . uniqid(),
+        'title' => 'أخصائي',
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    for ($d = 0; $d <= 6; $d++) {
+        $doctor->schedules()->create(['weekday' => $d, 'start_time' => '08:00', 'end_time' => '23:00', 'slot_minutes' => 30]);
+    }
+
+    $extLab = DentalLab::query()->create(['kind' => PartnerKind::ExternalLab, 'name' => 'معمل النيل', 'is_active' => true]);
+
+    // User One: 200 EGP clinic booking (100 doctor share), 30 EGP expense
+    app(BookingService::class)->createClinic(
+        $doctor,
+        $today,
+        null,
+        'مريض أول',
+        '01011111111',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $userOne,
+    );
+    Expense::query()->create([
+        'category' => ExpenseCategory::PettyCash->value,
+        'title' => 'مصروف موظف 1',
+        'amount_piasters' => 3000,
+        'payment_method' => PaymentMethod::Cash->value,
+        'expense_date' => $today,
+        'recorded_by' => $userOne->id,
+    ]);
+
+    $svc400 = \App\Models\Service::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'كشف وإجراء خاص',
+        'price_piasters' => 40000,
+        'is_active' => true,
+        'is_general' => false,
+    ]);
+
+    // User Two: 400 EGP clinic booking (200 doctor share), 80 EGP expense, 100 EGP external lab linked to $doctor
+    app(BookingService::class)->createClinic(
+        $doctor,
+        $today,
+        null,
+        'مريض ثان',
+        '01022222222',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Instapay, 'reference' => 'IP-2'],
+        $userTwo,
+        null,
+        null,
+        [['service_id' => $svc400->id, 'quantity' => 1]],
+    );
+    Expense::query()->create([
+        'category' => ExpenseCategory::PettyCash->value,
+        'title' => 'مصروف موظف 2',
+        'amount_piasters' => 8000,
+        'payment_method' => PaymentMethod::Cash->value,
+        'expense_date' => $today,
+        'recorded_by' => $userTwo->id,
+    ]);
+    app(DentalLabService::class)->recordLabPayment(
+        lab: $extLab,
+        amountPiasters: 10000,
+        method: PaymentMethod::Cash,
+        reference: null,
+        description: 'دفعة معمل موظف 2',
+        by: $userTwo,
+        doctor: $doctor,
+        occurredAt: Carbon::now('Africa/Cairo'),
+        allowAdvance: true,
+    );
+
+    $this->actingAs($owner);
+
+    // 1. FinancialReportPage filtered by User One vs User Two vs All
+    $finAll = Livewire::test(FinancialReportPage::class)->assertSee('المستخدم / الحساب:');
+    expect($finAll->instance()->report['income']['collected_total_piasters'])->toBe(60000)
+        ->and($finAll->instance()->report['expenses']['total_expenses_piasters'])->toBe(11000)
+        ->and($finAll->instance()->report['partners']['external_lab_paid_piasters'])->toBe(10000)
+        ->and($finAll->instance()->report['doctors']['total_doctor_share_piasters'])->toBe(27500); // 100 + 200 - 25 = 275
+
+    $finU1 = Livewire::test(FinancialReportPage::class)->call('applyUser', (string) $userOne->id);
+    expect($finU1->instance()->report['income']['collected_total_piasters'])->toBe(20000)
+        ->and($finU1->instance()->report['expenses']['total_expenses_piasters'])->toBe(3000)
+        ->and($finU1->instance()->report['partners']['external_lab_paid_piasters'])->toBe(0)
+        ->and($finU1->instance()->report['doctors']['total_doctor_share_piasters'])->toBe(10000);
+
+    $finU2 = Livewire::test(FinancialReportPage::class)->call('applyUser', (string) $userTwo->id);
+    expect($finU2->instance()->report['income']['collected_total_piasters'])->toBe(40000)
+        ->and($finU2->instance()->report['expenses']['total_expenses_piasters'])->toBe(8000)
+        ->and($finU2->instance()->report['partners']['external_lab_paid_piasters'])->toBe(10000)
+        ->and($finU2->instance()->report['doctors']['total_doctor_share_piasters'])->toBe(17500); // 200 - 25 = 175
+
+    // 2. ClinicRevenueReportPage filtered by User One
+    $revU1 = Livewire::test(ClinicRevenueReportPage::class)
+        ->set('userId', (string) $userOne->id)
+        ->assertSee('مريض أول')
+        ->assertDontSee('مريض ثان');
+    expect($revU1->instance()->totals['collected_piasters'])->toBe(20000);
+
+    // 3. DoctorFeesReportPage filtered by User One vs User Two
+    $feesU1 = Livewire::test(DoctorFeesReportPage::class)->set('userId', (string) $userOne->id);
+    expect($feesU1->instance()->totalDuePiasters)->toBe(10000);
+
+    $feesU2 = Livewire::test(DoctorFeesReportPage::class)->set('userId', (string) $userTwo->id);
+    expect($feesU2->instance()->totalDuePiasters)->toBe(17500);
 });

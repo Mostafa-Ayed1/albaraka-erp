@@ -301,7 +301,7 @@
     </style>
 
     <div class="space-y-6">
-        {{-- Period, Shift & Workstation Filter Bar --}}
+        {{-- Period, Workstation & User Filter Bar --}}
         <x-filament::section>
             <div class="brk-filter-stack">
                 <div class="brk-filter-top">
@@ -324,37 +324,41 @@
                     </div>
                 </div>
 
-                <div class="brk-filter-subgrid">
-                    <div class="brk-filter-box">
-                        <span class="brk-filter-box-label">الشيفت (8 ساعات):</span>
-                        <div class="brk-filter-btn-group">
-                            <x-filament::button size="xs" :color="$shift === 'all' ? 'primary' : 'gray'" wire:click="applyShift('all')">
-                                توتال اليوم / الكل (24 ساعة)
-                            </x-filament::button>
-                            @foreach(\App\Enums\WorkShift::cases() as $sCase)
-                                <x-filament::button size="xs" :color="$shift === $sCase->value ? 'primary' : 'gray'" wire:click="applyShift('{{ $sCase->value }}')">
-                                    {{ $sCase->getLabel() }}
-                                </x-filament::button>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    @if($this->workstations->isNotEmpty())
-                        <div class="brk-filter-box">
-                            <span class="brk-filter-box-label">الجهاز / النطاق:</span>
-                            <div class="brk-filter-btn-group">
-                                <x-filament::button size="xs" :color="$workstationId === 'all' ? 'primary' : 'gray'" wire:click="applyWorkstation('all')">
-                                    كل السيستم (جميع الأجهزة)
-                                </x-filament::button>
-                                @foreach($this->workstations as $ws)
-                                    <x-filament::button size="xs" :color="$workstationId === (string) $ws->id ? 'primary' : 'gray'" wire:click="applyWorkstation('{{ $ws->id }}')">
-                                        {{ $ws->displayLabel() }}
+                @if($this->workstations->isNotEmpty() || $this->users->isNotEmpty())
+                    <div class="brk-filter-subgrid">
+                        @if($this->workstations->isNotEmpty())
+                            <div class="brk-filter-box">
+                                <span class="brk-filter-box-label">الجهاز / النطاق:</span>
+                                <div class="brk-filter-btn-group">
+                                    <x-filament::button size="xs" :color="$workstationId === 'all' ? 'primary' : 'gray'" wire:click="applyWorkstation('all')">
+                                        كل السيستم (جميع الأجهزة)
                                     </x-filament::button>
-                                @endforeach
+                                    @foreach($this->workstations as $ws)
+                                        <x-filament::button size="xs" :color="$workstationId === (string) $ws->id ? 'primary' : 'gray'" wire:click="applyWorkstation('{{ $ws->id }}')">
+                                            {{ $ws->displayLabel() }}
+                                        </x-filament::button>
+                                    @endforeach
+                                </div>
                             </div>
-                        </div>
-                    @endif
-                </div>
+                        @endif
+
+                        @if($this->users->isNotEmpty())
+                            <div class="brk-filter-box">
+                                <span class="brk-filter-box-label">المستخدم / الحساب:</span>
+                                <div class="brk-filter-btn-group">
+                                    <x-filament::button size="xs" :color="$userId === 'all' ? 'primary' : 'gray'" wire:click="applyUser('all')">
+                                        كل المستخدمين
+                                    </x-filament::button>
+                                    @foreach($this->users as $u)
+                                        <x-filament::button size="xs" :color="$userId === (string) $u->id ? 'primary' : 'gray'" wire:click="applyUser('{{ $u->id }}')">
+                                            {{ $u->name }}
+                                        </x-filament::button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                @endif
             </div>
         </x-filament::section>
 
@@ -384,66 +388,6 @@
                 </div>
             @endforeach
         </div>
-
-        {{-- 3-Shifts (8h each) & Daily Total Table --}}
-        @php
-            $shiftBlock = $report['shifts'];
-            $shiftTotal = $shiftBlock['total'];
-            $totalTitle = $shiftBlock['is_single_day'] ? 'توتال اليوم (إجمالي 24 ساعة)' : 'توتال الفترة (إجمالي الـ 3 شيفتات)';
-        @endphp
-        <x-filament::section heading="تقسيم اليوم إلى 3 شيفتات (كل شيفت 8 ساعات) وتوتال اليوم">
-            <div class="overflow-x-auto rounded-lg ring-1 ring-gray-200 dark:ring-gray-700">
-                <table class="brk-report-table">
-                    <thead>
-                        <tr>
-                            <th>الشيفت</th>
-                            <th>الفترة الزمنية</th>
-                            <th>الحالات</th>
-                            <th>إجمالي الفواتير</th>
-                            <th>الدخل المحصّل</th>
-                            <th>نقدي</th>
-                            <th>تحويلات / فيزا</th>
-                            <th>المصروفات والمستلزمات</th>
-                            <th>أتعاب الدكاترة</th>
-                            <th>صافي الشيفت</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($shiftBlock['items'] as $sItem)
-                            <tr wire:click="applyShift('{{ $sItem['key'] }}')"
-                                class="cursor-pointer transition {{ $shift === $sItem['key'] ? 'bg-primary-50/70 dark:bg-primary-950/30 font-semibold' : 'hover:bg-gray-50 dark:hover:bg-gray-800/50' }}">
-                                <td class="font-bold text-gray-900 dark:text-white">{{ $sItem['label'] }}</td>
-                                <td class="text-xs text-gray-600 dark:text-gray-300" dir="ltr">{{ $sItem['time_range'] }}</td>
-                                <td>{{ $sItem['appointments_count'] }}</td>
-                                <td>{{ $fmt($sItem['invoiced_total_piasters']) }}</td>
-                                <td class="font-bold text-primary-600">{{ $fmt($sItem['collected_total_piasters']) }}</td>
-                                <td>{{ $fmt($sItem['cash_piasters']) }}</td>
-                                <td>{{ $fmt($sItem['non_cash_piasters']) }}</td>
-                                <td class="text-danger-600">{{ $fmt($sItem['expenses_piasters']) }}</td>
-                                <td class="text-warning-600">{{ $fmt($sItem['doctor_share_piasters']) }}</td>
-                                <td class="font-extrabold {{ $sItem['net_piasters'] >= 0 ? 'text-success-600' : 'text-danger-600' }}">
-                                    {{ $fmt($sItem['net_piasters']) }}
-                                </td>
-                            </tr>
-                        @endforeach
-                        <tr wire:click="applyShift('all')"
-                            class="cursor-pointer bg-slate-100 dark:bg-slate-800/80 font-extrabold border-t-2 border-slate-300 dark:border-slate-600">
-                            <td colspan="2" class="text-gray-900 dark:text-white">{{ $totalTitle }}</td>
-                            <td>{{ $shiftTotal['appointments_count'] }}</td>
-                            <td>{{ $fmt($shiftTotal['invoiced_total_piasters']) }}</td>
-                            <td class="text-primary-600">{{ $fmt($shiftTotal['collected_total_piasters']) }}</td>
-                            <td>{{ $fmt($shiftTotal['cash_piasters']) }}</td>
-                            <td>{{ $fmt($shiftTotal['non_cash_piasters']) }}</td>
-                            <td class="text-danger-600">{{ $fmt($shiftTotal['expenses_piasters']) }}</td>
-                            <td class="text-warning-600">{{ $fmt($shiftTotal['doctor_share_piasters']) }}</td>
-                            <td class="{{ $shiftTotal['net_piasters'] >= 0 ? 'text-success-600' : 'text-danger-600' }}">
-                                {{ $fmt($shiftTotal['net_piasters']) }}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </x-filament::section>
 
         {{-- Smooth Area Curve Chart (منحنى الإيرادات مقابل المصروفات) --}}
         <x-filament::section>

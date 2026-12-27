@@ -9,7 +9,6 @@ use App\Enums\PartnerKind;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PayrollStatus;
-use App\Enums\WorkShift;
 use App\Models\Appointment;
 use App\Models\DentalLabTransaction;
 use App\Models\Doctor;
@@ -31,37 +30,16 @@ class StatsOverview extends StatsOverviewWidget
         $cairoNow = Carbon::now('Africa/Cairo');
         $today = $cairoNow->toDateString();
         $user = auth()->user();
-        $shift = $user?->effectiveDashboardShift();
+        $isOwner = $user?->hasRole('owner') ?? false;
+        $scopeToUserOnly = $user !== null && ! $isOwner;
 
-        [$fromUtc, $toUtc] = $shift !== null
-            ? $shift->cairoRangeForDate($today)
-            : [
-                Carbon::parse($today, 'Africa/Cairo')->startOfDay()->utc(),
-                Carbon::parse($today, 'Africa/Cairo')->addDay()->startOfDay()->utc(),
-            ];
-
-        $shiftScopeAppointments = function (Builder $query) use ($shift, $fromUtc, $toUtc): void {
-            if ($shift === null) {
-                return;
-            }
-
-            $query->where(function (Builder $sq) use ($shift, $fromUtc, $toUtc): void {
-                $sq->whereBetween('slot_time', $shift->slotTimeBounds())
-                    ->orWhere(function (Builder $nq) use ($fromUtc, $toUtc): void {
-                        $nq->whereNull('slot_time')
-                            ->where('created_at', '>=', $fromUtc)
-                            ->where('created_at', '<', $toUtc);
-                    });
-            });
-        };
+        $fromUtc = Carbon::parse($today, 'Africa/Cairo')->startOfDay()->utc();
+        $toUtc = Carbon::parse($today, 'Africa/Cairo')->addDay()->startOfDay()->utc();
 
         $todayBookingsQuery = Appointment::query()
             ->whereDate('appointment_date', $today)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value);
-        if ($user) {
-            $user->scopeAccessibleAppointments($todayBookingsQuery);
-        }
-        $shiftScopeAppointments($todayBookingsQuery);
+            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('confirmed_by', $user->id));
         $todayBookings = $todayBookingsQuery->count();
 
         $pendingQuery = Appointment::query()
@@ -74,10 +52,7 @@ class StatsOverview extends StatsOverviewWidget
         $paymentsBase = fn () => Payment::query()
             ->where('paid_at', '>=', $fromUtc)
             ->where('paid_at', '<', $toUtc)
-            ->when(
-                $user && $user->hasWorkstationRestrictions(),
-                fn (Builder $q) => $q->whereHas('appointment', fn (Builder $aq) => $user->scopeAccessibleAppointments($aq)),
-            );
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('received_by', $user->id));
 
         $cashNet = (int) $paymentsBase()
             ->where('method', PaymentMethod::Cash->value)
@@ -89,38 +64,20 @@ class StatsOverview extends StatsOverviewWidget
             ->selectRaw('COALESCE(SUM(CASE WHEN kind = ? THEN amount_piasters ELSE -amount_piasters END), 0) as net', [PaymentKind::Payment->value])
             ->value('net');
 
-        $todayRemainingQuery = Appointment::query()
+        $todayRemaining = (int) Appointment::query()
             ->whereDate('appointment_date', $today)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value);
-        if ($user) {
-            $user->scopeAccessibleAppointments($todayRemainingQuery);
-        }
-        $shiftScopeAppointments($todayRemainingQuery);
-        $todayRemaining = (int) $todayRemainingQuery
+            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('confirmed_by', $user->id))
             ->selectRaw('COALESCE(SUM(total_piasters - paid_piasters), 0) as rem')
             ->value('rem');
 
-        // Expenses (scoped to today, workstation, and user's shift)
-        $wsPeerUserIds = $user?->workstationPeerUserIds();
         $allowedSpecialties = $user?->allowedSpecialtyIds();
 
+        // Expenses (scoped to today and individual account for non-owners)
         $expenses = Expense::query()
             ->whereDate('expense_date', $today)
-            ->when($wsPeerUserIds !== null && $user !== null, function (Builder $q) use ($user, $wsPeerUserIds): void {
-                $q->where(function (Builder $sub) use ($user, $wsPeerUserIds): void {
-                    $sub->whereHas('appointment', fn (Builder $aq) => $user->scopeAccessibleAppointments($aq))
-                        ->orWhere(function (Builder $manual) use ($wsPeerUserIds): void {
-                            $manual->whereNull('appointment_id')->whereIn('recorded_by', $wsPeerUserIds);
-                        });
-                });
-            })
-            ->get(['category', 'amount_piasters', 'expense_date', 'created_at']);
-
-        if ($shift !== null) {
-            $expenses = $expenses->filter(
-                fn (Expense $ex): bool => WorkShift::fromDateAndCreatedAt($ex->expense_date, $ex->created_at) === $shift,
-            );
-        }
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('recorded_by', $user->id))
+            ->get(['category', 'amount_piasters']);
 
         $totalExpenses = (int) $expenses->sum('amount_piasters');
         $advanceExpenses = (int) $expenses
@@ -128,30 +85,13 @@ class StatsOverview extends StatsOverviewWidget
             ->sum('amount_piasters');
         $nonAdvanceExpenses = $totalExpenses - $advanceExpenses;
 
-        // External Lab & Partner Payments (scoped to today, workstation, and user's shift)
+        // External Lab & Partner Payments (scoped to today and individual account for non-owners)
         $labPayments = DentalLabTransaction::query()
             ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
             ->where('dental_lab_transactions.kind', DentalLabTransactionKind::Payment->value)
             ->where('dental_lab_transactions.occurred_at', '>=', $fromUtc)
             ->where('dental_lab_transactions.occurred_at', '<', $toUtc)
-            ->when($user && $user->hasWorkstationRestrictions(), function (Builder $q) use ($user, $allowedSpecialties, $wsPeerUserIds): void {
-                $q->where(function (Builder $sub) use ($user, $allowedSpecialties, $wsPeerUserIds): void {
-                    $sub->whereHas('appointment', fn (Builder $aq) => $user->scopeAccessibleAppointments($aq));
-                    if (! empty($allowedSpecialties)) {
-                        $sub->orWhere(function (Builder $docSub) use ($allowedSpecialties): void {
-                            $docSub->whereNull('dental_lab_transactions.appointment_id')
-                                ->whereHas('doctor', fn (Builder $dq) => $dq->whereIn('specialty_id', $allowedSpecialties));
-                        });
-                    }
-                    if (! empty($wsPeerUserIds)) {
-                        $sub->orWhere(function (Builder $userSub) use ($wsPeerUserIds): void {
-                            $userSub->whereNull('dental_lab_transactions.appointment_id')
-                                ->whereNull('dental_lab_transactions.doctor_id')
-                                ->whereIn('dental_lab_transactions.recorded_by', $wsPeerUserIds);
-                        });
-                    }
-                });
-            })
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('dental_lab_transactions.recorded_by', $user->id))
             ->get([
                 'dental_labs.kind as partner_kind',
                 'dental_lab_transactions.amount_piasters',
@@ -169,12 +109,7 @@ class StatsOverview extends StatsOverviewWidget
             ->where('status', PayrollStatus::Paid->value)
             ->where('paid_at', '>=', $fromUtc)
             ->where('paid_at', '<', $toUtc)
-            ->when($wsPeerUserIds !== null, function (Builder $q) use ($wsPeerUserIds): void {
-                $q->where(function (Builder $sub) use ($wsPeerUserIds): void {
-                    $sub->whereIn('paid_by', $wsPeerUserIds)
-                        ->orWhereHas('employee', fn (Builder $eq) => $eq->whereIn('user_id', $wsPeerUserIds));
-                });
-            })
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('paid_by', $user->id))
             ->sum('net_salary_piasters');
 
         $collectedTotal = $cashNet + $electronicNet;
@@ -186,25 +121,25 @@ class StatsOverview extends StatsOverviewWidget
             ->when($allowedSpecialties !== null, fn (Builder $q) => $q->whereIn('specialty_id', empty($allowedSpecialties) ? [0] : $allowedSpecialties))
             ->count();
 
-        $shiftBadge = $shift !== null ? ' · ' . $shift->shortLabel() : '';
+        $accountBadge = $scopeToUserOnly ? ' · حساب: ' . $user->name : '';
 
-        $collectedDesc = 'نقدي: ' . Money::format($cashNet) . ' · إلكتروني: ' . Money::format($electronicNet) . $shiftBadge;
+        $collectedDesc = 'نقدي: ' . Money::format($cashNet) . ' · إلكتروني: ' . Money::format($electronicNet) . $accountBadge;
 
         $expensesDesc = $advanceExpenses > 0
-            ? 'نثرية ومستلزمات: ' . Money::format($nonAdvanceExpenses) . ' · سلف: ' . Money::format($advanceExpenses) . $shiftBadge
-            : ($shift !== null ? $shift->getLabel() : 'إجمالي مصروفات اليوم');
+            ? 'نثرية ومستلزمات: ' . Money::format($nonAdvanceExpenses) . ' · سلف: ' . Money::format($advanceExpenses) . $accountBadge
+            : ($scopeToUserOnly ? 'حساب: ' . $user->name : 'إجمالي مصروفات اليوم');
 
         $labDesc = $prostheticPaid > 0
-            ? 'معامل خارجية: ' . Money::format($externalLabPaid) . ' · شركات تركيبات: ' . Money::format($prostheticPaid) . $shiftBadge
-            : ($shift !== null ? $shift->getLabel() : 'إجمالي مدفوعات المعامل اليوم');
+            ? 'معامل خارجية: ' . Money::format($externalLabPaid) . ' · شركات تركيبات: ' . Money::format($prostheticPaid) . $accountBadge
+            : ($scopeToUserOnly ? 'حساب: ' . $user->name : 'إجمالي مدفوعات المعامل اليوم');
 
         $netDesc = 'المحصل: ' . Money::format($collectedTotal) . ' − المنصرف: ' . Money::format($totalSpent)
             . ($salariesPaidToday > 0 ? ' (منها مرتبات: ' . Money::format($salariesPaidToday) . ')' : '')
-            . $shiftBadge;
+            . $accountBadge;
 
         return [
             Stat::make('حجوزات اليوم', $todayBookings)
-                ->description($shift !== null ? $shift->shortLabel() : null)
+                ->description($scopeToUserOnly ? 'حساب: ' . $user->name : null)
                 ->color('primary'),
             Stat::make('بانتظار التأكيد', $pendingCount)
                 ->color($pendingCount > 0 ? 'warning' : 'success'),

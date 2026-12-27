@@ -3,9 +3,7 @@
 namespace App\Services;
 
 use App\Enums\PaymentKind;
-use App\Enums\WorkShift;
 use App\Models\Appointment;
-use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class CommissionCalculator
@@ -55,7 +53,6 @@ class CommissionCalculator
      * @param  array<int, object>  $appointmentsById  Appointment objects keyed by appointment id
      * @return array<int, array{
      *     appointment: object,
-     *     shift: WorkShift,
      *     paid_delta: int,
      *     direct_cost_delta: int,
      *     consult_doctor_delta: int,
@@ -67,6 +64,7 @@ class CommissionCalculator
         Collection $periodPayments,
         array $priorPaidByAppt,
         array $appointmentsById,
+        ?int $onlyReceivedByUserId = null,
     ): array {
         $runningPaid = $priorPaidByAppt;
         $events = [];
@@ -110,13 +108,12 @@ class CommissionCalculator
             );
 
             $paidDelta = min($total, $nextCum) - min($total, $prevCum);
-            $paidAt = $payment->paid_at instanceof \Carbon\CarbonInterface
-                ? $payment->paid_at
-                : Carbon::parse($payment->paid_at);
+            if ($onlyReceivedByUserId !== null && (int) ($payment->received_by ?? 0) !== $onlyReceivedByUserId) {
+                continue;
+            }
 
             $events[] = [
                 'appointment' => $appt,
-                'shift' => WorkShift::fromCarbon($paidAt),
                 'paid_delta' => $paidDelta,
                 'direct_cost_delta' => $nextShares['direct_cost'] - $prevShares['direct_cost'],
                 'consult_doctor_delta' => $nextShares['consult_doctor'] - $prevShares['consult_doctor'],

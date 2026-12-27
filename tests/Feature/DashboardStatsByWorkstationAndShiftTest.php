@@ -1,11 +1,9 @@
 <?php
 
 use App\Enums\AppointmentSource;
-use App\Enums\DentalLabTransactionKind;
 use App\Enums\ExpenseCategory;
 use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
-use App\Enums\WorkShift;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Widgets\StatsOverview;
 use App\Models\DentalLab;
@@ -19,21 +17,21 @@ use App\Services\DentalLabService;
 use Carbon\Carbon;
 use Livewire\Livewire;
 
-test('dashboard shows collected, expenses, and external lab payments scoped by workstation and user shift', function (): void {
+test('dashboard shows collected, expenses, and external lab payments scoped individually per user account and removes shifts', function (): void {
     $todayCairo = Carbon::today('Africa/Cairo');
     $todayStr = $todayCairo->toDateString();
 
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['name' => 'الإدارة']);
     $owner->assignRole('owner');
 
-    $ws1MorningUser = User::factory()->create(['work_shift' => WorkShift::Morning]);
-    $ws1MorningUser->assignRole('reception');
+    $ws1AccountA = User::factory()->create(['name' => 'استقبال 1 - صباح']);
+    $ws1AccountA->assignRole('reception');
 
-    $ws1EveningUser = User::factory()->create(['work_shift' => WorkShift::Evening]);
-    $ws1EveningUser->assignRole('reception');
+    $ws1AccountB = User::factory()->create(['name' => 'استقبال 1 - مساء']);
+    $ws1AccountB->assignRole('reception');
 
-    $ws2MorningUser = User::factory()->create(['work_shift' => WorkShift::Morning]);
-    $ws2MorningUser->assignRole('reception');
+    $ws2Account = User::factory()->create(['name' => 'استقبال 2']);
+    $ws2Account->assignRole('reception');
 
     $internal = Specialty::query()->create(['name' => 'باطنة', 'slug' => 'int-' . uniqid(), 'is_active' => true]);
     $dental = Specialty::query()->create(['name' => 'أسنان', 'slug' => 'den-' . uniqid(), 'is_active' => true]);
@@ -68,7 +66,7 @@ test('dashboard shows collected, expenses, and external lab payments scoped by w
         'is_active' => true,
     ]);
     $ws1->specialties()->sync([$internal->id]);
-    $ws1->users()->sync([$ws1MorningUser->id, $ws1EveningUser->id]);
+    $ws1->users()->sync([$ws1AccountA->id, $ws1AccountB->id]);
 
     $ws2 = Workstation::query()->create([
         'name' => 'جهاز الدور الثاني',
@@ -78,15 +76,13 @@ test('dashboard shows collected, expenses, and external lab payments scoped by w
         'is_active' => true,
     ]);
     $ws2->specialties()->sync([$dental->id]);
-    $ws2->users()->sync([$ws2MorningUser->id]);
+    $ws2->users()->sync([$ws2Account->id]);
 
-    // Owner can edit work_shift from UserResource
+    // UserResource no longer renders work_shift field
     $this->actingAs($owner);
-    Livewire::test(EditUser::class, ['record' => $ws1EveningUser->getKey()])
-        ->fillForm(['work_shift' => WorkShift::Evening->value])
-        ->call('save')
-        ->assertHasNoFormErrors();
-    expect($ws1EveningUser->fresh()->work_shift)->toBe(WorkShift::Evening);
+    Livewire::test(EditUser::class, ['record' => $ws1AccountB->getKey()])
+        ->assertOk()
+        ->assertDontSee('الشيفت المسؤول عنه');
 
     $extLab = DentalLab::query()->create([
         'name' => 'معمل النخبة',
@@ -94,107 +90,103 @@ test('dashboard shows collected, expenses, and external lab payments scoped by w
         'is_active' => true,
     ]);
 
-    // --- Morning Shift Events (10:00 Cairo) ---
     $this->travelTo($todayCairo->copy()->setTime(10, 0));
 
-    // WS1 Morning: 200 EGP booking, 40 EGP expense, 100 EGP external lab payment
+    // Account A on WS1: 200 EGP booking, 40 EGP expense, 100 EGP external lab payment
     app(BookingService::class)->createClinic(
         $internalDoc,
         $todayStr,
         null,
-        'مريض صباح أول',
+        'مريض حساب أ',
         '01011111111',
         AppointmentSource::Walkin,
         null,
         ['choice' => 'full', 'method' => PaymentMethod::Cash],
-        $ws1MorningUser,
+        $ws1AccountA,
     );
     Expense::query()->create([
         'category' => ExpenseCategory::PettyCash->value,
-        'title' => 'نثرية صباح أول',
+        'title' => 'نثرية حساب أ',
         'amount_piasters' => 4000,
         'payment_method' => PaymentMethod::Cash->value,
         'expense_date' => $todayStr,
-        'recorded_by' => $ws1MorningUser->id,
+        'recorded_by' => $ws1AccountA->id,
     ]);
     app(DentalLabService::class)->recordLabPayment(
         lab: $extLab,
         amountPiasters: 10000,
         method: PaymentMethod::Cash,
         reference: null,
-        description: 'دفعة معمل صباح أول',
-        by: $ws1MorningUser,
+        description: 'دفعة معمل حساب أ',
+        by: $ws1AccountA,
         occurredAt: Carbon::now('Africa/Cairo'),
         allowAdvance: true,
     );
 
-    // WS2 Morning: 300 EGP booking, 70 EGP expense, 150 EGP external lab payment
-    app(BookingService::class)->createClinic(
-        $dentalDoc,
-        $todayStr,
-        null,
-        'مريض صباح ثاني',
-        '01022222222',
-        AppointmentSource::Walkin,
-        null,
-        ['choice' => 'full', 'method' => PaymentMethod::Card, 'reference' => 'V-11'],
-        $ws2MorningUser,
-    );
-    Expense::query()->create([
-        'category' => ExpenseCategory::PettyCash->value,
-        'title' => 'نثرية صباح ثاني',
-        'amount_piasters' => 7000,
-        'payment_method' => PaymentMethod::Cash->value,
-        'expense_date' => $todayStr,
-        'recorded_by' => $ws2MorningUser->id,
-    ]);
-    app(DentalLabService::class)->recordLabPayment(
-        lab: $extLab,
-        amountPiasters: 15000,
-        method: PaymentMethod::Cash,
-        reference: null,
-        description: 'دفعة معمل صباح ثاني',
-        by: $ws2MorningUser,
-        occurredAt: Carbon::now('Africa/Cairo'),
-        allowAdvance: true,
-    );
-
-    // --- Evening Shift Events (18:00 Cairo) ---
-    $this->travelTo($todayCairo->copy()->setTime(18, 0));
-
-    // WS1 Evening: 200 EGP booking, 60 EGP expense, 250 EGP external lab payment
+    // Account B on the SAME WS1 and SAME hour (no shift logic): 200 EGP booking, 60 EGP expense, 250 EGP external lab payment
     app(BookingService::class)->createClinic(
         $internalDoc,
         $todayStr,
         null,
-        'مريض مسائي أول',
+        'مريض حساب ب',
         '01033333333',
         AppointmentSource::Walkin,
         null,
         ['choice' => 'full', 'method' => PaymentMethod::Cash],
-        $ws1EveningUser,
+        $ws1AccountB,
     );
     Expense::query()->create([
         'category' => ExpenseCategory::PettyCash->value,
-        'title' => 'نثرية مسائي أول',
+        'title' => 'نثرية حساب ب',
         'amount_piasters' => 6000,
         'payment_method' => PaymentMethod::Cash->value,
         'expense_date' => $todayStr,
-        'recorded_by' => $ws1EveningUser->id,
+        'recorded_by' => $ws1AccountB->id,
     ]);
     app(DentalLabService::class)->recordLabPayment(
         lab: $extLab,
         amountPiasters: 25000,
         method: PaymentMethod::Cash,
         reference: null,
-        description: 'دفعة معمل مسائي أول',
-        by: $ws1EveningUser,
+        description: 'دفعة معمل حساب ب',
+        by: $ws1AccountB,
         occurredAt: Carbon::now('Africa/Cairo'),
         allowAdvance: true,
     );
 
-    // 1. WS1 Morning user sees ONLY WS1 Morning (200 collected, 40 expenses, 100 lab, 60 net) and Dashboard named الرئيسية
-    $this->actingAs($ws1MorningUser);
+    // Account C on WS2: 300 EGP booking, 70 EGP expense, 150 EGP external lab payment
+    app(BookingService::class)->createClinic(
+        $dentalDoc,
+        $todayStr,
+        null,
+        'مريض حساب ج',
+        '01022222222',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Card, 'reference' => 'V-11'],
+        $ws2Account,
+    );
+    Expense::query()->create([
+        'category' => ExpenseCategory::PettyCash->value,
+        'title' => 'نثرية حساب ج',
+        'amount_piasters' => 7000,
+        'payment_method' => PaymentMethod::Cash->value,
+        'expense_date' => $todayStr,
+        'recorded_by' => $ws2Account->id,
+    ]);
+    app(DentalLabService::class)->recordLabPayment(
+        lab: $extLab,
+        amountPiasters: 15000,
+        method: PaymentMethod::Cash,
+        reference: null,
+        description: 'دفعة معمل حساب ج',
+        by: $ws2Account,
+        occurredAt: Carbon::now('Africa/Cairo'),
+        allowAdvance: true,
+    );
+
+    // 1. Account A sees ONLY Account A (200 collected, 40 expenses, 100 lab, 60 net) and Dashboard named الرئيسية
+    $this->actingAs($ws1AccountA);
     $this->get('/admin')
         ->assertOk()
         ->assertSee('الرئيسية')
@@ -208,27 +200,28 @@ test('dashboard shows collected, expenses, and external lab payments scoped by w
         ->assertSee('100 ج.م')
         ->assertSee('صافي اليوم')
         ->assertSee('60 ج.م')
-        ->assertSee('الشيفت الصباحي');
+        ->assertSee('حساب: استقبال 1 - صباح')
+        ->assertDontSee('الشيفت');
 
-    // 2. WS1 Evening user sees ONLY WS1 Evening (200 collected, 60 expenses, 250 lab, -110 net)
-    $this->actingAs($ws1EveningUser);
+    // 2. Account B on the SAME WS1 sees ONLY Account B (200 collected, 60 expenses, 250 lab, -110 net)
+    $this->actingAs($ws1AccountB);
     Livewire::test(StatsOverview::class)
         ->assertSee('200 ج.م')
         ->assertSee('60 ج.م')
         ->assertSee('250 ج.م')
         ->assertSee('-110 ج.م')
-        ->assertSee('الشيفت المسائي');
+        ->assertSee('حساب: استقبال 1 - مساء');
 
-    // 3. WS2 Morning user sees ONLY WS2 Morning (300 collected, 70 expenses, 150 lab, 80 net)
-    $this->actingAs($ws2MorningUser);
+    // 3. Account C on WS2 sees ONLY Account C (300 collected, 70 expenses, 150 lab, 80 net)
+    $this->actingAs($ws2Account);
     Livewire::test(StatsOverview::class)
         ->assertSee('300 ج.م')
         ->assertSee('70 ج.م')
         ->assertSee('150 ج.م')
         ->assertSee('80 ج.م')
-        ->assertSee('الشيفت الصباحي');
+        ->assertSee('حساب: استقبال 2');
 
-    // 4. Owner sees full-day totals across all workstations & shifts (700 collected, 170 expenses, 500 lab, 30 net)
+    // 4. Owner sees full-day totals across all accounts (700 collected, 170 expenses, 500 lab, 30 net)
     $this->actingAs($owner);
     Livewire::test(StatsOverview::class)
         ->assertSee('700 ج.م')

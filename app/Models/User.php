@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\AppointmentType;
-use App\Enums\WorkShift;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
@@ -21,7 +20,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'work_shift'])]
+#[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'])]
 class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
@@ -33,7 +32,6 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'work_shift' => WorkShift::class,
         ];
     }
 
@@ -54,46 +52,6 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         }
 
         return $this->workstations()->exists();
-    }
-
-    public function effectiveDashboardShift(): ?WorkShift
-    {
-        if ($this->hasRole('owner')) {
-            return null;
-        }
-
-        return $this->work_shift;
-    }
-
-    /**
-     * All user IDs sharing the restricted user's active workstations (always includes self).
-     * Returns null when unrestricted.
-     *
-     * @return array<int, int>|null
-     */
-    public function workstationPeerUserIds(): ?array
-    {
-        if (! $this->hasWorkstationRestrictions()) {
-            return null;
-        }
-
-        $wsIds = $this->workstations()
-            ->where('workstations.is_active', true)
-            ->pluck('workstations.id')
-            ->all();
-
-        if (empty($wsIds)) {
-            return [(int) $this->id];
-        }
-
-        return DB::table('user_workstation')
-            ->whereIn('workstation_id', $wsIds)
-            ->pluck('user_id')
-            ->map(fn ($id): int => (int) $id)
-            ->push((int) $this->id)
-            ->unique()
-            ->values()
-            ->all();
     }
 
     /**
