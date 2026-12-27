@@ -20,7 +20,7 @@ use Carbon\Carbon;
 use Livewire\Livewire;
 use Spatie\Activitylog\Models\Activity;
 
-test('doctor share is earned only upon payment even if partial and on full invoice', function (): void {
+test('doctor share is earned proportionally per payment and subsequent balance payments add their share when paid', function (): void {
     $this->travelTo(Carbon::today('Africa/Cairo')->setTime(10, 0));
     $owner = User::factory()->create();
     $owner->assignRole('owner');
@@ -39,12 +39,12 @@ test('doctor share is earned only upon payment even if partial and on full invoi
         $doctor->schedules()->create(['weekday' => $d, 'start_time' => '17:00', 'end_time' => '21:00', 'slot_minutes' => 30]);
     }
 
-    $today = Carbon::now('Africa/Cairo')->toDateString();
+    $dayOne = Carbon::now('Africa/Cairo')->toDateString();
 
     // Unpaid booking
     $appt = app(BookingService::class)->createClinic(
         $doctor,
-        $today,
+        $dayOne,
         null,
         'مريض غير دافع',
         '01012345678',
@@ -54,14 +54,15 @@ test('doctor share is earned only upon payment even if partial and on full invoi
         $owner,
     );
 
-    $beforePayReport = app(FinancialReportService::class)->summarize($today, $today);
-    expect($beforePayReport['doctors']['total_doctor_share_piasters'])->toBe(0);
+    $beforePayReport = app(FinancialReportService::class)->summarize($dayOne, $dayOne);
+    expect($beforePayReport['doctors']['total_doctor_share_piasters'])->toBe(0)
+        ->and($appt->fresh()->earnedDoctorSharePiasters())->toBe(0);
 
     $feesPage = Livewire::test(DoctorFeesReportPage::class)
         ->assertSee('لا توجد أتعاب مسجلة في هذه الفترة.');
     expect($feesPage->instance()->rows)->toBeEmpty();
 
-    // Partial payment (100 of 400) -> Doctor immediately earns full 200 EGP share (Decisions 7 & 9)
+    // Partial payment (100 of 400) on Day 1 -> Doctor earns 50% of paid 100 = 50 EGP only (nothing on unpaid 300)
     app(BookingService::class)->markVisited($appt, false, null, null, null, 'موافقة', $owner);
     app(\App\Services\PaymentService::class)->record(
         $appt->fresh(),
@@ -73,17 +74,56 @@ test('doctor share is earned only upon payment even if partial and on full invoi
         $owner,
     );
 
-    expect($appt->fresh()->payment_status)->toBe(PaymentStatus::Partial);
+    expect($appt->fresh()->payment_status)->toBe(PaymentStatus::Partial)
+        ->and($appt->fresh()->earnedDoctorSharePiasters())->toBe(5000);
 
-    $afterPayReport = app(FinancialReportService::class)->summarize($today, $today);
-    expect($afterPayReport['doctors']['total_doctor_share_piasters'])->toBe(20000)
-        ->and($afterPayReport['income']['collected_total_piasters'])->toBe(10000)
-        ->and($afterPayReport['income']['invoiced_total_piasters'])->toBe(40000)
-        ->and($afterPayReport['income']['uncollected_piasters'])->toBe(30000);
+    $afterPartialReport = app(FinancialReportService::class)->summarize($dayOne, $dayOne);
+    expect($afterPartialReport['doctors']['total_doctor_share_piasters'])->toBe(5000)
+        ->and($afterPartialReport['doctors']['breakdown'][0]['total_center_piasters'])->toBe(5000)
+        ->and($afterPartialReport['income']['collected_total_piasters'])->toBe(10000)
+        ->and($afterPartialReport['income']['invoiced_total_piasters'])->toBe(40000)
+        ->and($afterPartialReport['income']['uncollected_piasters'])->toBe(30000);
 
-    Livewire::test(DoctorFeesReportPage::class)
+    $dayOneFees = Livewire::test(DoctorFeesReportPage::class)
         ->assertSee('د. هشام')
-        ->assertSee('200.00');
+        ->assertSee('100.00')
+        ->assertSee('50.00');
+    expect($dayOneFees->instance()->rows[0]['gross_piasters'])->toBe(10000)
+        ->and($dayOneFees->instance()->rows[0]['due_piasters'])->toBe(5000);
+
+    // Remaining 300 EGP paid on Day 2 (Evening shift) -> adds 150 EGP to Day 2 without changing Day 1
+    $this->travelTo(Carbon::today('Africa/Cairo')->addDay()->setTime(18, 0));
+    $dayTwo = Carbon::now('Africa/Cairo')->toDateString();
+
+    app(\App\Services\PaymentService::class)->record(
+        $appt->fresh(),
+        \App\Enums\PaymentKind::Payment,
+        30000,
+        PaymentMethod::Cash,
+        null,
+        null,
+        $owner,
+    );
+
+    expect($appt->fresh()->payment_status)->toBe(PaymentStatus::Paid)
+        ->and($appt->fresh()->earnedDoctorSharePiasters())->toBe(20000);
+
+    $dayOneLocked = app(FinancialReportService::class)->summarize($dayOne, $dayOne);
+    expect($dayOneLocked['doctors']['total_doctor_share_piasters'])->toBe(5000);
+
+    $dayTwoReport = app(FinancialReportService::class)->summarize($dayTwo, $dayTwo);
+    expect($dayTwoReport['income']['collected_total_piasters'])->toBe(30000)
+        ->and($dayTwoReport['doctors']['total_doctor_share_piasters'])->toBe(15000);
+
+    $dayTwoFees = Livewire::test(DoctorFeesReportPage::class)
+        ->assertSee('د. هشام')
+        ->assertSee('300.00')
+        ->assertSee('150.00');
+    expect($dayTwoFees->instance()->rows[0]['due_piasters'])->toBe(15000);
+
+    $combinedReport = app(FinancialReportService::class)->summarize($dayOne, $dayTwo);
+    expect($combinedReport['doctors']['total_doctor_share_piasters'])->toBe(20000)
+        ->and($combinedReport['doctors']['breakdown'][0]['total_center_piasters'])->toBe(20000);
 });
 
 test('emergency supplies expense and nurse earnings are tracked in expenses and financial cash net', function (): void {

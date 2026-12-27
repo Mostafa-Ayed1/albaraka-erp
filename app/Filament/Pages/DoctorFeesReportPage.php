@@ -5,12 +5,15 @@ namespace App\Filament\Pages;
 use App\Enums\AppointmentStatus;
 use App\Enums\DentalLabTransactionKind;
 use App\Enums\PartnerKind;
+use App\Enums\PaymentKind;
 use App\Enums\WorkShift;
 use App\Models\Appointment;
 use App\Models\DentalLabTransaction;
 use App\Models\Doctor;
+use App\Models\Payment;
 use App\Models\Specialty;
 use App\Models\Workstation;
+use App\Services\CommissionCalculator;
 use App\Support\Money;
 use BackedEnum;
 use Carbon\Carbon;
@@ -226,43 +229,87 @@ class DoctorFeesReportPage extends Page
             ? $workstation->specialties()->pluck('specialties.id')->map(fn ($id): int => (int) $id)->all()
             : [];
 
-        $apptRows = Appointment::query()
-            ->join('doctors', 'doctors.id', '=', 'appointments.doctor_id')
-            ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
-            ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
-            ->where('appointments.paid_piasters', '>', 0)
-            ->whereBetween('appointments.appointment_date', [$from, $to])
-            ->when($workstation !== null, fn (Builder $q) => $workstation->scopeAppointments($q))
-            ->when($shiftFilter !== null, fn (Builder $q) => $q->whereBetween('appointments.slot_time', $shiftFilter->slotTimeBounds()))
-            ->when($this->specialtyId !== '', fn (Builder $q) => $q->where('doctors.specialty_id', (int) $this->specialtyId))
-            ->when($this->doctorId !== '', fn (Builder $q) => $q->where('doctors.id', (int) $this->doctorId))
-            ->when(trim($this->search) !== '', function (Builder $q): void {
-                $term = '%' . trim($this->search) . '%';
-                $q->where(function (Builder $sub) use ($term): void {
-                    $sub->where('doctors.name', 'like', $term)
-                        ->orWhere('specialties.name', 'like', $term);
-                });
+        $periodPayments = Payment::query()
+            ->whereBetween('paid_at', [$fromUtc, $toUtc])
+            ->whereHas('appointment', function (Builder $aq) use ($workstation): void {
+                $aq->where('status', '!=', AppointmentStatus::Cancelled->value)
+                    ->whereNotNull('doctor_id');
+
+                if ($workstation !== null) {
+                    $workstation->scopeAppointments($aq);
+                }
+
+                if ($this->doctorId !== '') {
+                    $aq->where('doctor_id', (int) $this->doctorId);
+                }
+
+                if ($this->specialtyId !== '') {
+                    $aq->whereHas('doctor', fn (Builder $dq) => $dq->where('specialty_id', (int) $this->specialtyId));
+                }
+
+                if (trim($this->search) !== '') {
+                    $term = '%' . trim($this->search) . '%';
+                    $aq->whereHas('doctor', function (Builder $dq) use ($term): void {
+                        $dq->where('name', 'like', $term)
+                            ->orWhereHas('specialty', fn (Builder $sq) => $sq->where('name', 'like', $term));
+                    });
+                }
             })
-            ->selectRaw(
-                'doctors.id as doctor_id,
-                doctors.name as doctor_name,
-                doctors.commission_percent as doc_commission_percent,
-                specialties.name as specialty_name,
-                specialties.default_commission_percent as specialty_commission_percent,
-                specialties.fixed_doctor_fee_piasters as specialty_fixed_fee_piasters,
-                COALESCE(SUM(appointments.total_piasters), 0) as gross_piasters,
-                COALESCE(SUM(appointments.prosthetic_cost_piasters + appointments.supplies_cost_piasters + appointments.nurse_fee_piasters), 0) as lab_deduction_piasters,
-                COALESCE(SUM(appointments.doctor_share_piasters), 0) as due_piasters'
-            )
-            ->groupBy(
-                'doctors.id',
-                'doctors.name',
-                'doctors.commission_percent',
-                'specialties.name',
-                'specialties.default_commission_percent',
-                'specialties.fixed_doctor_fee_piasters'
-            )
-            ->get();
+            ->orderBy('paid_at')
+            ->orderBy('id')
+            ->get(['appointment_id', 'kind', 'amount_piasters', 'paid_at']);
+
+        $paidApptIds = $periodPayments->pluck('appointment_id')->unique()->filter()->values()->all();
+
+        $priorPaidByAppt = ! empty($paidApptIds)
+            ? Payment::query()
+                ->whereIn('appointment_id', $paidApptIds)
+                ->where('paid_at', '<', $fromUtc)
+                ->selectRaw('appointment_id, GREATEST(0, COALESCE(SUM(CASE WHEN kind = ? THEN amount_piasters ELSE -amount_piasters END), 0)) as prior_paid', [PaymentKind::Payment->value])
+                ->groupBy('appointment_id')
+                ->pluck('prior_paid', 'appointment_id')
+                ->map(fn ($v): int => (int) $v)
+                ->all()
+            : [];
+
+        $appointmentsById = ! empty($paidApptIds)
+            ? Appointment::query()
+                ->join('doctors', 'doctors.id', '=', 'appointments.doctor_id')
+                ->leftJoin('specialties', 'specialties.id', '=', 'doctors.specialty_id')
+                ->whereIn('appointments.id', $paidApptIds)
+                ->where('appointments.status', '!=', AppointmentStatus::Cancelled->value)
+                ->get([
+                    'appointments.id',
+                    'appointments.total_piasters',
+                    'appointments.consultation_doctor_share_piasters',
+                    'appointments.doctor_share_piasters',
+                    'appointments.center_share_piasters',
+                    'appointments.prosthetic_cost_piasters',
+                    'appointments.supplies_cost_piasters',
+                    'appointments.nurse_fee_piasters',
+                    'doctors.id as doctor_id',
+                    'doctors.name as doctor_name',
+                    'doctors.commission_percent as doc_commission_percent',
+                    'specialties.name as specialty_name',
+                    'specialties.default_commission_percent as specialty_commission_percent',
+                    'specialties.fixed_doctor_fee_piasters as specialty_fixed_fee_piasters',
+                ])
+                ->keyBy('id')
+                ->all()
+            : [];
+
+        $paymentEvents = app(CommissionCalculator::class)->computePaymentEarnedEvents(
+            $periodPayments,
+            $priorPaidByAppt,
+            $appointmentsById,
+        );
+
+        if ($shiftFilter !== null) {
+            $paymentEvents = array_values(array_filter(
+                $paymentEvents,
+                fn (array $ev): bool => $ev['shift'] === $shiftFilter,
+            ));
+        }
 
         $partnerPayments = DentalLabTransaction::query()
             ->join('dental_labs', 'dental_labs.id', '=', 'dental_lab_transactions.dental_lab_id')
@@ -318,20 +365,28 @@ class DoctorFeesReportPage extends Page
         }
 
         $buckets = [];
-        foreach ($apptRows as $row) {
+        foreach ($paymentEvents as $ev) {
+            $row = $ev['appointment'];
             $docId = (int) $row->doctor_id;
-            $buckets[$docId] = [
+            $buckets[$docId] ??= [
                 'doctor_id' => $docId,
                 'doctor_name' => $row->doctor_name,
                 'specialty_name' => $row->specialty_name ?? '—',
                 'doc_commission_percent' => $row->doc_commission_percent,
                 'specialty_commission_percent' => $row->specialty_commission_percent,
                 'specialty_fixed_fee_piasters' => $row->specialty_fixed_fee_piasters,
-                'gross_piasters' => (int) $row->gross_piasters,
-                'lab_deduction_piasters' => (int) $row->lab_deduction_piasters,
-                'due_piasters' => (int) $row->due_piasters,
+                'gross_piasters' => 0,
+                'lab_deduction_piasters' => 0,
+                'due_piasters' => 0,
             ];
+
+            $buckets[$docId]['gross_piasters'] += $ev['paid_delta'];
+            $buckets[$docId]['lab_deduction_piasters'] += $ev['direct_cost_delta'];
+            $buckets[$docId]['due_piasters'] += $ev['doctor_delta'];
         }
+
+        // Remove zeroed-out doctor rows (e.g., paid and fully refunded in same period) unless they also have partner deductions
+        $buckets = array_filter($buckets, fn (array $b): bool => $b['gross_piasters'] !== 0 || $b['lab_deduction_piasters'] !== 0 || $b['due_piasters'] !== 0);
 
         foreach ($partnerPayments as $tx) {
             $docId = (int) $tx->doctor_id;

@@ -54,11 +54,25 @@ class FinancialReportService
                 'appointment',
                 fn (Builder $aq) => $workstation->scopeAppointments($aq),
             ))
+            ->orderBy('paid_at')
+            ->orderBy('id')
             ->get(['appointment_id', 'kind', 'method', 'amount_piasters', 'paid_at']);
 
         $paidApptIdsInRange = $payments->pluck('appointment_id')->unique()->filter()->values()->all();
 
-        // First payment timestamp per paid appointment (determines when doctor/nurse earnings become earned under Decision 7: on payment)
+        // Cumulative paid strictly before period start per appointment (for proportional earning across partial payments)
+        $priorPaidByAppt = ! empty($paidApptIdsInRange)
+            ? Payment::query()
+                ->whereIn('appointment_id', $paidApptIdsInRange)
+                ->where('paid_at', '<', $fromUtc)
+                ->selectRaw('appointment_id, GREATEST(0, COALESCE(SUM(CASE WHEN kind = ? THEN amount_piasters ELSE -amount_piasters END), 0)) as prior_paid', [PaymentKind::Payment->value])
+                ->groupBy('appointment_id')
+                ->pluck('prior_paid', 'appointment_id')
+                ->map(fn ($v): int => (int) $v)
+                ->all()
+            : [];
+
+        // First payment timestamp per paid appointment (for nurse earnings shift attribution)
         $firstPaidRows = Payment::query()
             ->where('kind', PaymentKind::Payment->value)
             ->when($workstation !== null, fn (Builder $q) => $q->whereHas(
@@ -252,17 +266,26 @@ class FinancialReportService
             }
         }
 
+        $earnedEvents = app(CommissionCalculator::class)->computePaymentEarnedEvents(
+            $payments,
+            $priorPaidByAppt,
+            $appointments->keyBy('id')->all(),
+        );
+
         foreach ($appointments as $appt) {
             $sKey = $resolveApptBucketShift($appt)->value;
             $shiftsData[$sKey]['appointments_count']++;
             $shiftsData[$sKey]['invoiced_total_piasters'] += (int) $appt->total_piasters;
             $shiftsData[$sKey]['uncollected_piasters'] += max(0, (int) ($appt->total_piasters - $appt->paid_piasters));
+        }
 
-            $earnedShift = $resolveApptEarnedShift($appt);
-            if ($earnedShift !== null && $appt->doctor_id !== null) {
-                $shiftsData[$earnedShift->value]['doctor_share_piasters'] += (int) $appt->doctor_share_piasters;
-                $shiftsData[$earnedShift->value]['center_share_piasters'] += (int) $appt->center_share_piasters;
+        foreach ($earnedEvents as $ev) {
+            if ($ev['appointment']->doctor_id === null) {
+                continue;
             }
+            $sKey = $ev['shift']->value;
+            $shiftsData[$sKey]['doctor_share_piasters'] += $ev['doctor_delta'];
+            $shiftsData[$sKey]['center_share_piasters'] += $ev['center_delta'];
         }
 
         foreach ($expenses as $ex) {
@@ -480,12 +503,19 @@ class FinancialReportService
             })
             ->all();
 
-        // 4. Doctors' Shares (Earned on payment — Decision 7 Option C & Decision 9 full invoice)
+        // 4. Doctors' Shares (Earned proportionally as payments are collected)
         $doctorBuckets = [];
-        foreach ($filteredAppointments as $appt) {
-            if ($appt->doctor_id === null || $resolveApptEarnedShift($appt) === null) {
+        $doctorApptIds = [];
+        foreach ($earnedEvents as $ev) {
+            if ($shift !== null && $ev['shift'] !== $shift) {
                 continue;
             }
+
+            $appt = $ev['appointment'];
+            if ($appt->doctor_id === null) {
+                continue;
+            }
+
             $docId = (int) $appt->doctor_id;
             $doctorBuckets[$docId] ??= [
                 'doctor_id' => $docId,
@@ -498,11 +528,15 @@ class FinancialReportService
                 'total_center_piasters' => 0,
             ];
 
-            $doctorBuckets[$docId]['cases_count']++;
-            $doctorBuckets[$docId]['consult_doc_piasters'] += (int) $appt->consultation_doctor_share_piasters;
-            $doctorBuckets[$docId]['procedure_doc_piasters'] += (int) ($appt->doctor_share_piasters - $appt->consultation_doctor_share_piasters);
-            $doctorBuckets[$docId]['total_doc_piasters'] += (int) $appt->doctor_share_piasters;
-            $doctorBuckets[$docId]['total_center_piasters'] += (int) $appt->center_share_piasters;
+            if (! isset($doctorApptIds[$docId][$appt->id])) {
+                $doctorApptIds[$docId][$appt->id] = true;
+                $doctorBuckets[$docId]['cases_count']++;
+            }
+
+            $doctorBuckets[$docId]['consult_doc_piasters'] += $ev['consult_doctor_delta'];
+            $doctorBuckets[$docId]['procedure_doc_piasters'] += ($ev['doctor_delta'] - $ev['consult_doctor_delta']);
+            $doctorBuckets[$docId]['total_doc_piasters'] += $ev['doctor_delta'];
+            $doctorBuckets[$docId]['total_center_piasters'] += $ev['center_delta'];
         }
 
         // Deduct partner payments recorded for a doctor:

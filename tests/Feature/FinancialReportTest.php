@@ -118,7 +118,7 @@ test('financial report aggregates income, supplies, external labs, prosthetic co
         ->and($report['partners']['prosthetic_paid_piasters'])->toBe(100000)
         ->and($report['partners']['external_lab_billed_piasters'])->toBe(60000)
         ->and($report['partners']['external_lab_paid_piasters'])->toBe(40000)
-        ->and($report['doctors']['total_doctor_share_piasters'])->toBe(75000) // 500 (prosthetic) + 150 (consult) + 100 (lab) = 750
+        ->and($report['doctors']['total_doctor_share_piasters'])->toBe(55769) // 50000 (prosthetic full) + round(25000 * 30000 / 130000) (proportional partial lab) = 55769
         ->and($report['payroll']['salaries_paid_piasters'])->toBe(350000)
         ->and($report['payroll']['advances_piasters'])->toBe(50000);
 });

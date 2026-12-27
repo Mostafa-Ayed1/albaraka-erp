@@ -157,12 +157,32 @@ class AppointmentResource extends Resource
                             ->formatStateUsing(fn (int $state): string => Money::format($state))
                             ->visible(fn (Appointment $record): bool => $record->consultation_fee_piasters > 0),
                         TextEntry::make('doctor_share_piasters')
-                            ->label('إجمالي نصيب الطبيب')
-                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->label('نصيب الطبيب (حسب المدفوع)')
+                            ->formatStateUsing(function (int $state, Appointment $record): string {
+                                $earned = $record->earnedDoctorSharePiasters();
+                                if ($record->status === AppointmentStatus::Cancelled) {
+                                    return Money::format(0);
+                                }
+                                if ($record->paid_piasters >= $record->total_piasters) {
+                                    return Money::format($earned);
+                                }
+
+                                return Money::format($earned) . ' (من أصل ' . Money::format($state) . ' عند السداد الكامل)';
+                            })
                             ->visible(fn (Appointment $record): bool => $record->doctor_share_piasters > 0 || $record->doctor_commission_percent !== null),
                         TextEntry::make('center_share_piasters')
-                            ->label('إجمالي نصيب المركز')
-                            ->formatStateUsing(fn (int $state): string => Money::format($state))
+                            ->label('نصيب المركز (حسب المدفوع)')
+                            ->formatStateUsing(function (int $state, Appointment $record): string {
+                                $earned = $record->earnedCenterSharePiasters();
+                                if ($record->status === AppointmentStatus::Cancelled) {
+                                    return Money::format(0);
+                                }
+                                if ($record->paid_piasters >= $record->total_piasters) {
+                                    return Money::format($earned);
+                                }
+
+                                return Money::format($earned) . ' (من أصل ' . Money::format($state) . ' عند السداد الكامل)';
+                            })
                             ->visible(fn (Appointment $record): bool => $record->center_share_piasters > 0 || $record->doctor_commission_percent !== null),
                         TextEntry::make('cancel_reason')
                             ->label('سبب الإلغاء')

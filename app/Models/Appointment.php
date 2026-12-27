@@ -171,6 +171,36 @@ class Appointment extends Model
         return max(0, $this->total_piasters - $this->paid_piasters);
     }
 
+    public function earnedDoctorSharePiasters(): int
+    {
+        if ($this->status === AppointmentStatus::Cancelled) {
+            return 0;
+        }
+
+        return app(\App\Services\CommissionCalculator::class)->cumulativeEarnedShares(
+            (int) $this->total_piasters,
+            (int) $this->paid_piasters,
+            (int) $this->consultation_doctor_share_piasters,
+            (int) $this->doctor_share_piasters,
+            (int) $this->center_share_piasters,
+        )['doctor'];
+    }
+
+    public function earnedCenterSharePiasters(): int
+    {
+        if ($this->status === AppointmentStatus::Cancelled) {
+            return 0;
+        }
+
+        return app(\App\Services\CommissionCalculator::class)->cumulativeEarnedShares(
+            (int) $this->total_piasters,
+            (int) $this->paid_piasters,
+            (int) $this->consultation_doctor_share_piasters,
+            (int) $this->doctor_share_piasters,
+            (int) $this->center_share_piasters,
+        )['center'];
+    }
+
     public function isLockedForEditing(): bool
     {
         return $this->status !== AppointmentStatus::Pending
