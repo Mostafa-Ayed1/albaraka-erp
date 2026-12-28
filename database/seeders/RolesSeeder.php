@@ -48,8 +48,10 @@ class RolesSeeder extends Seeder
         'appointments.confirm',
         'appointments.visit',
         'appointments.cancel_unpaid',
+        'appointments.cancel_paid',
         'patients.view',
         'payments.create',
+        'payments.refund',
         'dental_labs.pay',
         'expenses.manage',
     ];

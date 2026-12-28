@@ -63,14 +63,15 @@ test('refund requires permission, cancellation path, and full paid amount', func
     $owner->assignRole('owner');
     $reception = User::factory()->create();
     $reception->assignRole('reception');
+    $unauthorized = User::factory()->create();
 
     $appt = createSampleAppointment(35000);
     $service = app(PaymentService::class);
 
     $service->record($appt, PaymentKind::Payment, 15000, PaymentMethod::Cash, null, null, $reception);
 
-    // Reception cannot refund
-    expect(fn () => $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, null, $reception, fromCancellation: true))
+    // User without payments.refund permission cannot refund
+    expect(fn () => $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, null, $unauthorized, fromCancellation: true))
         ->toThrow(AuthorizationException::class);
 
     // Non-cancellation refund is rejected even by owner
@@ -85,8 +86,8 @@ test('refund requires permission, cancellation path, and full paid amount', func
     expect(fn () => $service->record($appt, PaymentKind::Refund, 20000, PaymentMethod::Cash, null, null, $owner, fromCancellation: true))
         ->toThrow(ValidationException::class);
 
-    // Full refund via cancellation path succeeds
-    $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, 'إلغاء الحجز', $owner, fromCancellation: true);
+    // Full refund via cancellation path succeeds for reception
+    $service->record($appt, PaymentKind::Refund, 15000, PaymentMethod::Cash, null, 'إلغاء الحجز', $reception, fromCancellation: true);
     $appt->refresh();
     expect($appt->paid_piasters)->toBe(0)
         ->and($appt->payment_status)->toBe(PaymentStatus::Unpaid);

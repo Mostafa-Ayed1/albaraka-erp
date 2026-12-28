@@ -151,21 +151,16 @@ test('confirming an already confirmed appointment changes nothing', function ():
     expect($appt->fresh()->payments)->toHaveCount(0);
 });
 
-test('reception cannot cancel paid booking while owner can with refund row', function (): void {
+test('reception can cancel paid booking with automatic full refund row', function (): void {
     $reception = User::factory()->create();
     $reception->assignRole('reception');
-    $owner = User::factory()->create();
-    $owner->assignRole('owner');
 
     $appt = makePendingBooking(35000);
     app(BookingService::class)->confirmAppointment($appt, 'partial', 10000, PaymentMethod::Cash, null, null, $reception);
 
     $this->actingAs($reception);
     Livewire::test(ListAppointments::class)
-        ->assertTableActionHidden('cancel', $appt);
-
-    $this->actingAs($owner);
-    Livewire::test(ListAppointments::class)
+        ->assertTableActionVisible('cancel', $appt)
         ->callTableAction('cancel', $appt, data: [
             'reason_preset' => 'اعتذار المريض',
             'refund_method' => PaymentMethod::Cash->value,

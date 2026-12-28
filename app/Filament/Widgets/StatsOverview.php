@@ -17,15 +17,21 @@ use App\Models\Expense;
 use App\Models\Payment;
 use App\Support\Money;
 use Carbon\Carbon;
-use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
+use Filament\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 
-class StatsOverview extends StatsOverviewWidget
+class StatsOverview extends Widget
 {
     protected static ?int $sort = 1;
 
-    protected function getStats(): array
+    protected int|string|array $columnSpan = 'full';
+
+    protected string $view = 'filament.widgets.stats-overview';
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
     {
         $cairoNow = Carbon::now('Africa/Cairo');
         $today = $cairoNow->toDateString();
@@ -36,11 +42,11 @@ class StatsOverview extends StatsOverviewWidget
         $fromUtc = Carbon::parse($today, 'Africa/Cairo')->startOfDay()->utc();
         $toUtc = Carbon::parse($today, 'Africa/Cairo')->addDay()->startOfDay()->utc();
 
-        $todayBookingsQuery = Appointment::query()
+        $todayBookings = Appointment::query()
             ->whereDate('appointment_date', $today)
             ->where('status', '!=', AppointmentStatus::Cancelled->value)
-            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('confirmed_by', $user->id));
-        $todayBookings = $todayBookingsQuery->count();
+            ->when($scopeToUserOnly, fn (Builder $q) => $q->where('confirmed_by', $user->id))
+            ->count();
 
         $pendingQuery = Appointment::query()
             ->where('status', AppointmentStatus::Pending->value);
@@ -138,27 +144,74 @@ class StatsOverview extends StatsOverviewWidget
             . $accountBadge;
 
         return [
-            Stat::make('حجوزات اليوم', $todayBookings)
-                ->description($scopeToUserOnly ? 'حساب: ' . $user->name : null)
-                ->color('primary'),
-            Stat::make('بانتظار التأكيد', $pendingCount)
-                ->color($pendingCount > 0 ? 'warning' : 'success'),
-            Stat::make('المحصّل اليوم', Money::format($collectedTotal))
-                ->description($collectedDesc)
-                ->color('success'),
-            Stat::make('توتال المصروفات', Money::format($totalExpenses))
-                ->description($expensesDesc)
-                ->color($totalExpenses > 0 ? 'danger' : 'gray'),
-            Stat::make('مدفوعات المعامل الخارجية', Money::format($totalLabPayments))
-                ->description($labDesc)
-                ->color($totalLabPayments > 0 ? 'warning' : 'gray'),
-            Stat::make('صافي اليوم', Money::format($netToday))
-                ->description($netDesc)
-                ->color($netToday >= 0 ? 'success' : 'danger'),
-            Stat::make('المتبقي لحجوزات اليوم', Money::format($todayRemaining))
-                ->color($todayRemaining > 0 ? 'danger' : 'success'),
-            Stat::make('دكاترة متاحين', $availableDoctors)
-                ->color('info'),
+            'cards' => [
+                [
+                    'title' => 'حجوزات اليوم',
+                    'value' => (string) $todayBookings,
+                    'subtitle' => $scopeToUserOnly ? 'حساب: ' . $user->name : 'إجمالي حجوزات اليوم الفعالة',
+                    'gradient' => 'linear-gradient(135deg, #0F766E 0%, #0D9488 100%)',
+                    'ltr' => false,
+                ],
+                [
+                    'title' => 'بانتظار التأكيد',
+                    'value' => (string) $pendingCount,
+                    'subtitle' => $pendingCount > 0 ? 'حجوزات تحتاج مراجعة وتأكيد' : 'لا توجد حجوزات معلقة',
+                    'gradient' => $pendingCount > 0
+                        ? 'linear-gradient(135deg, #D97706 0%, #B45309 100%)'
+                        : 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+                    'ltr' => false,
+                ],
+                [
+                    'title' => 'المحصّل اليوم',
+                    'value' => Money::format($collectedTotal),
+                    'subtitle' => $collectedDesc,
+                    'gradient' => 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
+                    'ltr' => true,
+                ],
+                [
+                    'title' => 'توتال المصروفات',
+                    'value' => Money::format($totalExpenses),
+                    'subtitle' => $expensesDesc,
+                    'gradient' => $totalExpenses > 0
+                        ? 'linear-gradient(135deg, #F43F5E 0%, #E11D48 100%)'
+                        : 'linear-gradient(135deg, #64748B 0%, #475569 100%)',
+                    'ltr' => true,
+                ],
+                [
+                    'title' => 'مدفوعات المعامل الخارجية',
+                    'value' => Money::format($totalLabPayments),
+                    'subtitle' => $labDesc,
+                    'gradient' => $totalLabPayments > 0
+                        ? 'linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%)'
+                        : 'linear-gradient(135deg, #64748B 0%, #475569 100%)',
+                    'ltr' => true,
+                ],
+                [
+                    'title' => 'صافي اليوم',
+                    'value' => Money::format($netToday),
+                    'subtitle' => $netDesc,
+                    'gradient' => $netToday >= 0
+                        ? 'linear-gradient(135deg, #10B981 0%, #047857 100%)'
+                        : 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
+                    'ltr' => true,
+                ],
+                [
+                    'title' => 'المتبقي لحجوزات اليوم',
+                    'value' => Money::format($todayRemaining),
+                    'subtitle' => $todayRemaining > 0 ? 'مبالغ متبقية قيد التحصيل' : 'جميع الفواتير محصّلة بالكامل',
+                    'gradient' => $todayRemaining > 0
+                        ? 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)'
+                        : 'linear-gradient(135deg, #475569 0%, #334155 100%)',
+                    'ltr' => true,
+                ],
+                [
+                    'title' => 'دكاترة متاحين',
+                    'value' => (string) $availableDoctors,
+                    'subtitle' => 'الأطباء المتاحون للحجز حالياً',
+                    'gradient' => 'linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)',
+                    'ltr' => false,
+                ],
+            ],
         ];
     }
 }
