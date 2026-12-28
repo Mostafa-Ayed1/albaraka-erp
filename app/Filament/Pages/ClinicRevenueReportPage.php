@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\PaymentKind;
+use App\Filament\Pages\Concerns\HasPeriodPreset;
 use App\Models\AppointmentItem;
 use App\Models\Doctor;
 use App\Models\Payment;
@@ -15,6 +16,7 @@ use App\Support\SlotFormatter;
 use BackedEnum;
 use Carbon\Carbon;
 use Filament\Pages\Page;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -23,6 +25,8 @@ use UnitEnum;
 
 class ClinicRevenueReportPage extends Page
 {
+    use HasPeriodPreset;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
     protected static string|UnitEnum|null $navigationGroup = 'المالية والتقارير';
@@ -33,11 +37,9 @@ class ClinicRevenueReportPage extends Page
 
     protected static ?int $navigationSort = 3;
 
+    protected Width|string|null $maxContentWidth = Width::Full;
+
     protected string $view = 'filament.pages.clinic-revenue-report';
-
-    public string $fromDate = '';
-
-    public string $toDate = '';
 
     public string $search = '';
 
@@ -56,16 +58,12 @@ class ClinicRevenueReportPage extends Page
 
     public function mount(): void
     {
-        $today = Carbon::now('Africa/Cairo')->toDateString();
-        $this->fromDate = $today;
-        $this->toDate = $today;
+        $this->applyPreset('today');
     }
 
     public function resetFilters(): void
     {
-        $today = Carbon::now('Africa/Cairo')->toDateString();
-        $this->fromDate = $today;
-        $this->toDate = $today;
+        $this->applyPreset('today');
         $this->search = '';
         $this->specialtyId = '';
         $this->doctorId = '';

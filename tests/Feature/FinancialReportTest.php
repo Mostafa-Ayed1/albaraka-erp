@@ -484,3 +484,151 @@ test('financial, clinic revenue, and doctor fees reports filter accurately by us
     $feesU2 = Livewire::test(DoctorFeesReportPage::class)->set('userId', (string) $userTwo->id);
     expect($feesU2->instance()->totalDuePiasters)->toBe(17500);
 });
+
+test('clinic revenue and doctor fees reports support today, week, month, and year presets cleanly', function (): void {
+    $now = Carbon::create(2026, 12, 16, 11, 0, 0, 'Africa/Cairo'); // Wednesday in December 2026
+    $this->travelTo($now);
+
+    $owner = User::factory()->create(['name' => 'الإدارة']);
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $specialty = Specialty::query()->create([
+        'name' => 'باطنة',
+        'slug' => 'int-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. طارق',
+        'slug' => 'tariq-' . uniqid(),
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+
+    // Today (Dec 16): 200 EGP
+    app(BookingService::class)->createClinic(
+        $doctor,
+        '2026-12-16',
+        null,
+        'مريض اليوم',
+        '01011111111',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    // Earlier this week (Saturday Dec 12): 200 EGP
+    $this->travelTo(Carbon::create(2026, 12, 12, 11, 0, 0, 'Africa/Cairo'));
+    app(BookingService::class)->createClinic(
+        $doctor,
+        '2026-12-12',
+        null,
+        'مريض الأسبوع',
+        '01022222222',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    // Earlier this month (Dec 02, before Saturday Dec 12): 200 EGP
+    $this->travelTo(Carbon::create(2026, 12, 2, 11, 0, 0, 'Africa/Cairo'));
+    app(BookingService::class)->createClinic(
+        $doctor,
+        '2026-12-02',
+        null,
+        'مريض الشهر',
+        '01033333333',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    // Earlier this year (Nov 15): 200 EGP
+    $this->travelTo(Carbon::create(2026, 11, 15, 11, 0, 0, 'Africa/Cairo'));
+    app(BookingService::class)->createClinic(
+        $doctor,
+        '2026-11-15',
+        null,
+        'مريض السنة',
+        '01044444444',
+        AppointmentSource::Walkin,
+        null,
+        ['choice' => 'full', 'method' => PaymentMethod::Cash],
+        $owner,
+    );
+
+    $this->travelTo($now);
+
+    $rev = Livewire::test(ClinicRevenueReportPage::class)
+        ->assertSee('اليوم')
+        ->assertSee('هذا الأسبوع')
+        ->assertSee('هذا الشهر')
+        ->assertSee('هذه السنة')
+        ->assertSee('التخصص')
+        ->assertDontSee('المستخدم / الحساب')
+        ->assertDontSee('الجهاز / النطاق')
+        ->assertSet('preset', 'today')
+        ->assertSee('مريض اليوم')
+        ->assertDontSee('مريض الأسبوع');
+    expect($rev->instance()->totals['collected_piasters'])->toBe(20000);
+
+    $rev->call('applyPreset', 'week')
+        ->assertSet('preset', 'week')
+        ->assertSet('fromDate', '2026-12-12')
+        ->assertSet('toDate', '2026-12-18')
+        ->assertSee('مريض اليوم')
+        ->assertSee('مريض الأسبوع')
+        ->assertDontSee('مريض الشهر');
+    expect($rev->instance()->totals['collected_piasters'])->toBe(40000);
+
+    $rev->call('applyPreset', 'month')
+        ->assertSet('preset', 'month')
+        ->assertSet('fromDate', '2026-12-01')
+        ->assertSet('toDate', '2026-12-31')
+        ->assertSee('مريض اليوم')
+        ->assertSee('مريض الأسبوع')
+        ->assertSee('مريض الشهر')
+        ->assertDontSee('مريض السنة');
+    expect($rev->instance()->totals['collected_piasters'])->toBe(60000);
+
+    $rev->call('applyPreset', 'year')
+        ->assertSet('preset', 'year')
+        ->assertSet('fromDate', '2026-01-01')
+        ->assertSet('toDate', '2026-12-31')
+        ->assertSee('مريض السنة');
+    expect($rev->instance()->totals['collected_piasters'])->toBe(80000);
+
+    $fees = Livewire::test(DoctorFeesReportPage::class)
+        ->assertSee('اليوم')
+        ->assertSee('هذا الأسبوع')
+        ->assertSee('هذا الشهر')
+        ->assertSee('هذه السنة')
+        ->assertSee('اسم الدكتور')
+        ->assertDontSee('المستخدم / الحساب')
+        ->assertDontSee('الجهاز / النطاق')
+        ->assertSet('preset', 'today');
+    expect($fees->instance()->totalDuePiasters)->toBe(10000);
+
+    $fees->call('applyPreset', 'week')
+        ->assertSet('preset', 'week')
+        ->assertSet('fromDate', '2026-12-12')
+        ->assertSet('toDate', '2026-12-18');
+    expect($fees->instance()->totalDuePiasters)->toBe(20000);
+
+    $fees->call('applyPreset', 'month')
+        ->assertSet('preset', 'month')
+        ->assertSet('fromDate', '2026-12-01')
+        ->assertSet('toDate', '2026-12-31');
+    expect($fees->instance()->totalDuePiasters)->toBe(30000);
+
+    $fees->call('applyPreset', 'year')
+        ->assertSet('preset', 'year')
+        ->assertSet('fromDate', '2026-01-01')
+        ->assertSet('toDate', '2026-12-31');
+    expect($fees->instance()->totalDuePiasters)->toBe(40000);
+});
