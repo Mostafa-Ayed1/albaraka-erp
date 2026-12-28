@@ -178,23 +178,47 @@ class Specialty extends Model
         return filled($this->fee_range_label) ? $this->fee_range_label : null;
     }
 
+    private const PUBLIC_HIDDEN_SLUGS = [
+        'nursing',
+        'khdmat-aaam',
+        'general-services',
+        'astkbal',
+        'reception',
+    ];
+
+    private const PUBLIC_HIDDEN_NAME_FRAGMENTS = [
+        'تمريض',
+        'خدمات عامة',
+        'خدمات عامه',
+        'استقبال',
+    ];
+
     public function scopePublicVisible(Builder $query): Builder
     {
-        return $query->where('is_active', true)
-            ->whereNotIn('slug', ['nursing', 'khdmat-aaam', 'general-services'])
-            ->where('name', 'not like', '%تمريض%')
-            ->where('name', 'not like', '%خدمات عامة%')
-            ->where('name', 'not like', '%خدمات عامه%');
+        $query->where('is_active', true)
+            ->whereNotIn('slug', self::PUBLIC_HIDDEN_SLUGS);
+
+        foreach (self::PUBLIC_HIDDEN_NAME_FRAGMENTS as $fragment) {
+            $query->where('name', 'not like', "%{$fragment}%");
+        }
+
+        return $query;
     }
 
     public function isPublicVisible(): bool
     {
+        if (! $this->is_active || in_array($this->slug, self::PUBLIC_HIDDEN_SLUGS, true)) {
+            return false;
+        }
+
         $name = (string) $this->name;
 
-        return (bool) $this->is_active
-            && ! in_array($this->slug, ['nursing', 'khdmat-aaam', 'general-services'], true)
-            && ! str_contains($name, 'تمريض')
-            && ! str_contains($name, 'خدمات عامة')
-            && ! str_contains($name, 'خدمات عامه');
+        foreach (self::PUBLIC_HIDDEN_NAME_FRAGMENTS as $fragment) {
+            if (str_contains($name, $fragment)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

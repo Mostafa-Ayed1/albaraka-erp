@@ -384,6 +384,19 @@ test('public site hides slot selection and nursing doctors, updates Cairo and Gi
         'is_available' => true,
     ]);
 
+    $receptionSpec = Specialty::query()->create([
+        'name' => 'استقبال',
+        'slug' => 'astkbal',
+        'is_active' => true,
+    ]);
+    $receptionDoc = Doctor::query()->create([
+        'specialty_id' => $receptionSpec->id,
+        'name' => 'ندى استقبال',
+        'slug' => 'doc-reception-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
     $clinicSpec = Specialty::query()->create([
         'name' => 'باطنة',
         'slug' => 'int-' . uniqid(),
@@ -414,6 +427,7 @@ test('public site hides slot selection and nursing doctors, updates Cairo and Gi
         ->assertDontSee('ممرضة إيمان')
         ->assertDontSee('خدمات عامة')
         ->assertDontSee('د. مروة خدمات')
+        ->assertDontSee('ندى استقبال')
         ->assertDontSee('فيصل')
         ->assertDontSee('الهرم');
 
@@ -421,6 +435,8 @@ test('public site hides slot selection and nursing doctors, updates Cairo and Gi
     $this->get(route('doctors.show', $nursePrac))->assertNotFound();
     $this->get(route('specialties.show', $generalSpec))->assertNotFound();
     $this->get(route('doctors.show', $generalDoc))->assertNotFound();
+    $this->get(route('specialties.show', $receptionSpec))->assertNotFound();
+    $this->get(route('doctors.show', $receptionDoc))->assertNotFound();
 
     $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
 
@@ -430,6 +446,7 @@ test('public site hides slot selection and nursing doctors, updates Cairo and Gi
         ->assertDontSee('ممرضة إيمان')
         ->assertDontSee('خدمات عامة')
         ->assertDontSee('د. مروة خدمات')
+        ->assertDontSee('ندى استقبال')
         ->set('specialtyId', $clinicSpec->id)
         ->set('doctorId', $doc->id)
         ->set('appointmentDate', $date)
