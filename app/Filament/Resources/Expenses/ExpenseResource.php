@@ -10,6 +10,7 @@ use App\Filament\Resources\Expenses\Pages\ListExpenses;
 use App\Models\Employee;
 use App\Models\EmployeePayroll;
 use App\Models\Expense;
+use App\Services\PayrollService;
 use App\Support\Money;
 use BackedEnum;
 use Carbon\Carbon;
@@ -21,6 +22,7 @@ use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -32,6 +34,7 @@ use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class ExpenseResource extends Resource
@@ -227,9 +230,41 @@ class ExpenseResource extends Resource
             ])
             ->recordActions([
                 EditAction::make()->label('تعديل'),
-                DeleteAction::make()->label('أرشفة'),
-                RestoreAction::make()->label('استعادة'),
+                self::makeCancelAction(),
+                RestoreAction::make()
+                    ->label('استعادة')
+                    ->visible(fn (Expense $record): bool => $record->trashed() && $record->employee_adjustment_id === null),
             ]);
+    }
+
+    public static function makeCancelAction(): DeleteAction
+    {
+        return DeleteAction::make()
+            ->label('إلغاء')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->modalHeading('تأكيد إلغاء المصروف / السلفة')
+            ->modalDescription('سيتم إلغاء هذا السجل وإرجاع أي سلفة مرتبطة إلى رصيد راتب الموظف.')
+            ->modalSubmitActionLabel('تأكيد الإلغاء')
+            ->successNotificationTitle('تم إلغاء المصروف / السلفة بنجاح')
+            ->using(function (Expense $record, DeleteAction $action): bool {
+                try {
+                    if ($record->employee_adjustment_id !== null) {
+                        app(PayrollService::class)->cancelExpenseAdvance($record, auth()->user());
+
+                        return true;
+                    }
+
+                    return (bool) $record->delete();
+                } catch (ValidationException|\Throwable $e) {
+                    Notification::make()
+                        ->title($e->getMessage() ?: 'تعذر الإلغاء')
+                        ->danger()
+                        ->send();
+                    $action->halt();
+
+                    return false;
+                }
+            });
     }
 
     public static function getPages(): array

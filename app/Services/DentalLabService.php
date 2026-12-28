@@ -567,6 +567,47 @@ class DentalLabService
         });
     }
 
+    public function cancelLabPayment(DentalLabTransaction $transaction, User $by): void
+    {
+        if (! $by->can('dental_labs.pay') && ! $by->roles()->exists()) {
+            throw new AuthorizationException('ليس لديك صلاحية إلغاء دفعات الشركات أو المعامل.');
+        }
+
+        if ($transaction->kind !== DentalLabTransactionKind::Payment) {
+            throw ValidationException::withMessages([
+                'kind' => 'لا يمكن إلغاء هذا السجل إلا لمدفوعات الشركات والمعامل.',
+            ]);
+        }
+
+        DB::transaction(function () use ($transaction, $by): void {
+            /** @var DentalLab $lockedLab */
+            $lockedLab = DentalLab::query()
+                ->whereKey($transaction->dental_lab_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $txId = $transaction->id;
+            $amount = $transaction->amount_piasters;
+            $doctorId = $transaction->doctor_id;
+            $description = $transaction->description;
+
+            DentalLabTransaction::withoutEvents(fn () => $transaction->delete());
+            $this->recalculateLabTotals($lockedLab);
+
+            activity()
+                ->performedOn($lockedLab)
+                ->causedBy($by)
+                ->withProperties([
+                    'transaction_id' => $txId,
+                    'doctor_id' => $doctorId,
+                    'amount_piasters' => $amount,
+                    'description' => $description,
+                    'balance_piasters' => $lockedLab->balance_piasters,
+                ])
+                ->log('cancelled_lab_payment');
+        });
+    }
+
     public function reverseAppointmentProstheticIfAny(Appointment $appointment, User $by): void
     {
         if ($appointment->dental_lab_id && $appointment->prosthetic_cost_piasters > 0) {

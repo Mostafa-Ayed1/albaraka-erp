@@ -256,6 +256,7 @@
                             <th>التاريخ</th>
                             <th>ملاحظات</th>
                             <th>تم بواسطة</th>
+                            <th>إجراءات</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -280,10 +281,18 @@
                                 <td dir="ltr">{{ $tx->occurred_at?->copy()->setTimezone('Africa/Cairo')->format('Y-m-d') ?? '—' }}</td>
                                 <td style="white-space: normal; min-width: 150px;">{{ $tx->description }}</td>
                                 <td class="font-medium">{{ $tx->recordedBy?->name ?? '—' }}</td>
+                                <td>
+                                    <button type="button"
+                                            wire:click="cancelTransaction({{ $tx->id }})"
+                                            wire:confirm="هل أنت متأكد من إلغاء هذه الدفعة؟"
+                                            style="background-color: #dc2626; color: #ffffff; font-weight: 700; font-size: 0.8rem; padding: 0.35rem 0.9rem; border-radius: 0.5rem; border: none; cursor: pointer;">
+                                        إلغاء
+                                    </button>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" class="py-8 text-gray-500">لا توجد مدفوعات مسجلة حتى الآن.</td>
+                                <td colspan="10" class="py-8 text-gray-500">لا توجد مدفوعات مسجلة حتى الآن.</td>
                             </tr>
                         @endforelse
                     </tbody>

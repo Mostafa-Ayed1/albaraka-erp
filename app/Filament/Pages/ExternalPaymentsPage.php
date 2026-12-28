@@ -222,6 +222,39 @@ class ExternalPaymentsPage extends Page
             ->send();
     }
 
+    public function cancelTransaction(int $transactionId): void
+    {
+        $tx = DentalLabTransaction::query()
+            ->whereKey($transactionId)
+            ->where('kind', DentalLabTransactionKind::Payment->value)
+            ->first();
+
+        if (! $tx) {
+            Notification::make()
+                ->title('الدفعة غير موجودة أو تم إلغاؤها بالفعل')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        try {
+            app(DentalLabService::class)->cancelLabPayment($tx, auth()->user());
+        } catch (ValidationException|\Throwable $e) {
+            Notification::make()
+                ->title($e->getMessage() ?: 'تعذر إلغاء الدفعة')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('تم إلغاء الدفعة وتحديث الرصيد بنجاح')
+            ->success()
+            ->send();
+    }
+
     private function resolveSoleLabDoctorId(): ?int
     {
         $ids = Doctor::query()

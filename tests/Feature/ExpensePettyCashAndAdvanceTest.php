@@ -87,5 +87,23 @@ test('expenses resource is visible to all roles and offers petty cash and employ
         ->assertSee('مصروفات نثرية')
         ->assertSee('سلف موظفين')
         ->assertSee('سارة ممرضة')
-        ->assertSee('أدوات نظافة وضيافة');
+        ->assertSee('أدوات نظافة وضيافة')
+        ->callTableAction('delete', $advanceExpense)
+        ->assertHasNoTableActionErrors();
+
+    $pettyExpense = Expense::query()->where('category', ExpenseCategory::PettyCash->value)->firstOrFail();
+    Livewire::test(ListExpenses::class)
+        ->callTableAction('delete', $pettyExpense)
+        ->assertHasNoTableActionErrors();
+
+    expect($advanceExpense->fresh()->trashed())->toBeTrue()
+        ->and($pettyExpense->fresh()->trashed())->toBeTrue()
+        ->and(EmployeeAdjustment::query()->whereKey($advanceExpense->employee_adjustment_id)->exists())->toBeFalse()
+        ->and($payroll->fresh()->advances_piasters)->toBe(0)
+        ->and($payroll->fresh()->net_salary_piasters)->toBe(300000);
+
+    $reportAfterCancel = app(FinancialReportService::class)->summarize($today, $today);
+    expect($reportAfterCancel['expenses']['total_expenses_piasters'])->toBe(0)
+        ->and($reportAfterCancel['payroll']['advances_piasters'])->toBe(0)
+        ->and($reportAfterCancel['net']['total_outflows_piasters'])->toBe(0);
 });

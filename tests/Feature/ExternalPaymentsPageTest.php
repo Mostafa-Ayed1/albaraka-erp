@@ -198,6 +198,18 @@ it('deducts 25% of external lab payments from the linked lab doctor fees and aut
     expect($nextDayRows)->toHaveCount(1);
     expect($nextDayRows[0]['lab_deduction_piasters'])->toBe(40000);
     expect($nextDayRows[0]['due_piasters'])->toBe(-10000);
+
+    // Cancelling that standalone ExternalLab payment reverses the -25% doctor deduction
+    $standaloneTx = \App\Models\DentalLabTransaction::query()
+        ->where('dental_lab_id', $externalLab->id)
+        ->where('kind', \App\Enums\DentalLabTransactionKind::Payment->value)
+        ->latest('id')
+        ->firstOrFail();
+
+    \Livewire\Livewire::test(\App\Filament\Pages\ExternalPaymentsPage::class)
+        ->call('cancelTransaction', $standaloneTx->id);
+
+    expect($feesPage->getRowsProperty())->toHaveCount(0);
 });
 
 it('does not deduct prosthetic company payments from doctor fees because prosthetic cost is already deducted on the invoice', function (): void {
@@ -303,4 +315,16 @@ it('does not deduct prosthetic company payments from doctor fees because prosthe
     expect($summary['doctors']['total_center_share_piasters'])->toBe(275000);
     expect($summary['partners']['prosthetic_paid_piasters'])->toBe(200000);
     expect($summary['net']['net_after_all_piasters'])->toBe(275000);
+
+    // Cancelling the prosthetic company payment removes the transaction and restores balances
+    $tx = \App\Models\DentalLabTransaction::query()
+        ->where('dental_lab_id', $prostheticCompany->id)
+        ->where('kind', \App\Enums\DentalLabTransactionKind::Payment->value)
+        ->firstOrFail();
+
+    Livewire::test(ExternalPaymentsPage::class)
+        ->call('cancelTransaction', $tx->id);
+
+    expect(\App\Models\DentalLabTransaction::query()->whereKey($tx->id)->exists())->toBeFalse();
+    expect($prostheticCompany->fresh()->total_paid_piasters)->toBe(0);
 });

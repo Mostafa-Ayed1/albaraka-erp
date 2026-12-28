@@ -8,6 +8,7 @@ use App\Enums\PayrollStatus;
 use App\Models\Employee;
 use App\Models\EmployeeAdjustment;
 use App\Models\EmployeePayroll;
+use App\Models\Expense;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -208,6 +209,69 @@ class PayrollService
 
             return $locked->fresh(['employee', 'adjustments']);
         });
+    }
+
+    public function cancelAdjustment(EmployeeAdjustment $adjustment, User $by, bool $fromExpense = false): void
+    {
+        $canManageFromExpense = $fromExpense
+            && $adjustment->kind === AdjustmentKind::Advance
+            && ($by->can('expenses.manage') || $by->roles()->exists());
+
+        if (! $by->can('payroll.manage') && ! $canManageFromExpense) {
+            throw new AuthorizationException('ليس لديك صلاحية إلغاء السلف أو التسويات.');
+        }
+
+        DB::transaction(function () use ($adjustment, $by): void {
+            /** @var EmployeePayroll $lockedPayroll */
+            $lockedPayroll = EmployeePayroll::query()
+                ->whereKey($adjustment->employee_payroll_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedPayroll->status === PayrollStatus::Paid) {
+                throw ValidationException::withMessages([
+                    'status' => 'تم صرف راتب هذا الشهر بالفعل ولا يمكن إلغاء هذا البند.',
+                ]);
+            }
+
+            $amountPiasters = $adjustment->amount_piasters;
+            $kindValue = $adjustment->kind->value;
+            $adjustmentId = $adjustment->id;
+
+            Expense::query()->where('employee_adjustment_id', $adjustment->id)->delete();
+            $adjustment->delete();
+
+            $this->recalculateFromLedger($lockedPayroll);
+
+            activity()
+                ->performedOn($lockedPayroll)
+                ->causedBy($by)
+                ->withProperties([
+                    'adjustment_id' => $adjustmentId,
+                    'kind' => $kindValue,
+                    'amount_piasters' => $amountPiasters,
+                    'net_salary_piasters' => $lockedPayroll->net_salary_piasters,
+                ])
+                ->log("cancelled_employee_{$kindValue}");
+        });
+    }
+
+    public function cancelExpenseAdvance(Expense $expense, User $by): void
+    {
+        if (! $by->can('expenses.manage') && ! $by->roles()->exists()) {
+            throw new AuthorizationException('ليس لديك صلاحية إلغاء المصروفات أو السلف.');
+        }
+
+        if ($expense->employee_adjustment_id !== null) {
+            $adjustment = EmployeeAdjustment::query()->find($expense->employee_adjustment_id);
+            if ($adjustment) {
+                $this->cancelAdjustment($adjustment, $by, fromExpense: true);
+
+                return;
+            }
+        }
+
+        $expense->delete();
     }
 
     protected function recalculateFromLedger(EmployeePayroll $locked): void

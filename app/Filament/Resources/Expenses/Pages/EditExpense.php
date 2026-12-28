@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Expenses\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
-use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditExpense extends EditRecord
@@ -13,7 +12,7 @@ class EditExpense extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make()->label('أرشفة'),
+            ExpenseResource::makeCancelAction(),
         ];
     }
 }
