@@ -106,17 +106,16 @@ class BookingService
                     }
                     $effectiveSlot = $slotTime;
                 } else {
-                    if (! $isWalkin) {
-                        throw ValidationException::withMessages([
-                            'slot_time' => 'اختر ميعاد الكشف.',
-                        ]);
-                    }
                     $effectiveSlot = $this->lifecycle->resolveWalkinSlot($lockedDoctor, $date, $slotTime);
                 }
 
+                $defaultConsultationFee = $source === AppointmentSource::Website
+                    ? ($lockedDoctor?->onlineFeePiasters() ?? 0)
+                    : ($lockedDoctor?->fee_piasters ?? 0);
+
                 $subtotal = $resolvedLines !== []
                     ? $this->sumServiceLines($resolvedLines)
-                    : (int) ($lockedDoctor?->fee_piasters ?? 0);
+                    : $defaultConsultationFee;
 
                 if ($isWalkin && $resolvedLines === [] && $subtotal <= 0) {
                     throw ValidationException::withMessages([

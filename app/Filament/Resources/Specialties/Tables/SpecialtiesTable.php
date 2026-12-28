@@ -27,6 +27,12 @@ class SpecialtiesTable
                     ->label('التخصص')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('consultation_fee_piasters')
+                    ->label('سعر الكشف (أونلاين)')
+                    ->formatStateUsing(fn (?int $state): string => $state !== null ? Money::format($state) : 'غير محدد')
+                    ->badge()
+                    ->color(fn (?int $state): string => $state !== null ? 'success' : 'gray')
+                    ->sortable(),
                 TextColumn::make('doctors_count')
                     ->label('عدد الأطباء')
                     ->counts('doctors')

@@ -33,7 +33,7 @@ class AppointmentNotifier
                 Money::format($appointment->remaining_piasters),
             );
 
-        $address = Setting::getValue('address') ?: 'مركز البركة الطبي — فيصل';
+        $address = Setting::getValue('address') ?: 'مركز البركة الطبي — القاهرة والجيزة';
 
         $lines = [
             "أهلاً {$appointment->patient_name}،",
@@ -69,7 +69,7 @@ class AppointmentNotifier
         $remainingLine = $appointment->remaining_piasters > 0
             ? 'المتبقي عند الحضور: ' . Money::format($appointment->remaining_piasters)
             : 'تم سداد المبلغ بالكامل';
-        $address = Setting::getValue('address') ?: 'مركز البركة الطبي — فيصل';
+        $address = Setting::getValue('address') ?: 'مركز البركة الطبي — القاهرة والجيزة';
 
         return implode("\n", array_filter([
             "تذكير بموعدك في مركز البركة الطبي 🏥",

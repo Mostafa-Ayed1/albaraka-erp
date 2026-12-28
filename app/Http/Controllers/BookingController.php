@@ -31,7 +31,7 @@ class BookingController extends Controller
         $validated = $request->validate([
             'doctor_id' => ['required', 'integer', 'exists:doctors,id'],
             'appointment_date' => ['required', 'date'],
-            'slot_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'slot_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'patient_name' => ['required', 'string', 'min:2', 'max:120'],
             'patient_phone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -41,12 +41,15 @@ class BookingController extends Controller
 
         $this->enforcePerPhonePendingLimit($validated['patient_phone']);
 
-        $doctor = Doctor::query()->where('is_available', true)->findOrFail($validated['doctor_id']);
+        $doctor = Doctor::query()
+            ->where('is_available', true)
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
+            ->findOrFail($validated['doctor_id']);
 
         $appointment = $bookingService->createClinic(
             $doctor,
             $validated['appointment_date'],
-            $validated['slot_time'],
+            $validated['slot_time'] ?? null,
             $validated['patient_name'],
             $validated['patient_phone'],
             AppointmentSource::Website,
@@ -75,7 +78,7 @@ class BookingController extends Controller
             'service_ids' => ['required', 'array', 'min:1'],
             'service_ids.*' => ['integer', 'exists:services,id'],
             'appointment_date' => ['required', 'date'],
-            'slot_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'slot_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'patient_name' => ['required', 'string', 'min:2', 'max:120'],
             'patient_phone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'address' => ['required_if:type,home', 'nullable', 'string', 'max:255'],
@@ -90,7 +93,7 @@ class BookingController extends Controller
             AppointmentType::from($validated['type']),
             $validated['service_ids'],
             $validated['appointment_date'],
-            $validated['slot_time'],
+            $validated['slot_time'] ?? null,
             $validated['patient_name'],
             $validated['patient_phone'],
             $validated['address'] ?? null,
@@ -140,11 +143,12 @@ class BookingController extends Controller
 
     protected function bookingResponse(Request $request, Appointment $appointment): JsonResponse|RedirectResponse
     {
-        $message = 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد عند الحضور أو حسب ما يتفق عليه الاستقبال.';
+        $message = "تم تسجيل حجزك بنجاح برقم دور #{$appointment->queue_number} — يرجى التوجه للاستقبال لتأكيد الدور وسداد الرسوم.";
 
         if ($request->expectsJson()) {
             return response()->json([
                 'booking_code' => $appointment->booking_code,
+                'queue_number' => $appointment->queue_number,
                 'total_formatted' => Money::format($appointment->total_piasters),
                 'total_piasters' => $appointment->total_piasters,
                 'message' => $message,
@@ -153,6 +157,7 @@ class BookingController extends Controller
 
         return back()->with('booking_success', [
             'booking_code' => $appointment->booking_code,
+            'queue_number' => $appointment->queue_number,
             'total_formatted' => Money::format($appointment->total_piasters),
             'message' => $message,
         ]);

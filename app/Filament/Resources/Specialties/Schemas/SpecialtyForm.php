@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Specialties\Schemas;
 
+use App\Models\Specialty;
 use App\Support\Money;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
@@ -20,6 +21,21 @@ class SpecialtyForm
                     ->label('اسم التخصص')
                     ->required()
                     ->maxLength(120),
+                TextInput::make('consultation_fee_piasters')
+                    ->label('سعر الكشف أونلاين (ج.م)')
+                    ->numeric()
+                    ->nullable()
+                    ->minValue(0)
+                    ->step('any')
+                    ->suffix('ج.م')
+                    ->placeholder('اكتب أو اختر...')
+                    ->datalist(fn (?Specialty $record): array => Money::egpDatalistOptions(
+                        allowZero: true,
+                        extraPiasters: $record?->consultation_fee_piasters,
+                    ))
+                    ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
+                    ->dehydrateStateUsing(fn (mixed $state): ?int => ($state !== null && $state !== '') ? Money::toPiasters($state) : null)
+                    ->helperText('يظهر في موقع الحجز الإلكتروني وعند مراجعة طلبات الأونلاين فقط، ولا يؤثر على أسعار الخدمات أو أتعاب الأطباء أو حجوزات الاستقبال داخل النظام.'),
                 TextInput::make('fee_range_label')
                     ->label('نطاق سعر الكشف (اختياري)')
                     ->placeholder('مثال: 250 – 400 ج.م')

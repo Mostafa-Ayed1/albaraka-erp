@@ -1,16 +1,16 @@
 @extends('layouts.public')
 
-@section('title', 'مركز البركة الطبي — فرع فيصل | حجز العيادات والمعمل')
-@section('meta_description', 'مركز البركة الطبي بشارع فيصل: احجز موعدك أونلاين في جميع التخصصات الطبية أو اطلب باقات المعمل والسحب المنزلي، مع خدمة طوارئ متاحة على مدار 24 ساعة.')
+@section('title', 'مركز البركة الطبي — القاهرة والجيزة | حجز العيادات والمعمل والخدمات المنزلية')
+@section('meta_description', 'مركز البركة الطبي بالقاهرة والجيزة: احجز دورك أونلاين في جميع التخصصات الطبية أو اطلب الكشف المنزلي وجميع الخدمات الطبية المنزلية (تمريض، جراحة، سونار، رسم قلب، متابعة الضغط والسكر، أشعة منزلية)، مع طوارئ 24 ساعة.')
 
 @push('schema')
 @php
     $clinicSchema = [
         '@context' => 'https://schema.org',
         '@type' => 'MedicalClinic',
-        'name' => 'مركز البركة الطبي — فرع فيصل',
+        'name' => 'مركز البركة الطبي — القاهرة والجيزة',
         'url' => url('/'),
-        'address' => filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل',
+        'address' => filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة الطبي — القاهرة والجيزة',
         'telephone' => $settings['phone_booking'] ?? null,
     ];
 @endphp
@@ -38,15 +38,15 @@
         <div class="lg:col-span-6 flex flex-col gap-gutter-md">
             <span class="self-start inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container">
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">verified</span>
-                <span class="font-label text-label-sm">فرع فيصل الرئيسي — شارع الدكتور لاشين، الجيزة</span>
+                <span class="font-label text-label-sm">مركز البركة الطبي — خدمات متكاملة في القاهرة والجيزة</span>
             </span>
 
             <h1 class="font-headline text-headline-lg text-on-surface leading-snug">
-                رعاية طبية متكاملة لك ولعائلتك بأحدث الأجهزة والاستشاريين
+                رعاية طبية متكاملة لك ولعائلتك في المركز أو في منزلك بالقاهرة والجيزة
             </h1>
 
             <p class="font-body text-body-md text-on-surface-subtle max-w-2xl">
-                احجز موعدك أونلاين في جميع التخصصات الطبية أو اطلب باقات المعمل والسحب المنزلي، مع خدمة طوارئ متاحة على مدار 24 ساعة.
+                احجز دورك أونلاين فوراً في جميع التخصصات الطبية أو اطلب باقات المعمل والكشف المنزلي وجميع الخدمات الطبية المنزلية (تمريض، جراحة، سونار، رسم قلب، متابعة الضغط والسكر، وأشعة منزلية) مع طوارئ 24 ساعة.
             </p>
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -83,7 +83,7 @@
         <div class="lg:col-span-6 relative">
             <div class="rounded-xl overflow-hidden border border-outline shadow-sm bg-surface-card">
                 <img src="{{ asset('storage/clinic/baraka.jpeg') }}"
-                    alt="واجهة مركز البركة الطبي — شارع الدكتور لاشين، فيصل"
+                    alt="واجهة مركز البركة الطبي — القاهرة والجيزة"
                     class="w-full h-auto max-h-[460px] object-contain object-center bg-surface-subtle">
                 <div class="p-4 bg-surface-card border-t border-outline flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
@@ -100,18 +100,18 @@
     <section id="about" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
         <div class="flex flex-col gap-gutter-md">
             <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">عن مركز البركة الطبي</span>
-            <h2 class="font-headline text-headline-md text-on-surface">خبرة طبية متكاملة في قلب شارع فيصل</h2>
+            <h2 class="font-headline text-headline-md text-on-surface">خبرة طبية متكاملة لخدمة أهالينا في القاهرة والجيزة</h2>
             <p class="font-body text-body-md text-on-surface-subtle">
-                يجمع المركز بين نخبة الاستشاريين ومعمل تحاليل متكامل ونظام حجز إلكتروني يضمن لك أقل وقت انتظار ودقة متابعة تاريخك المرضي.
+                يجمع المركز بين نخبة الاستشاريين ومعمل تحاليل متكامل ونظام حجز إلكتروني برقم الدور يضمن لك أقل وقت انتظار ودقة متابعة تاريخك المرضي.
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
-                    <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">schedule</span>
-                    <span class="font-label text-label-md text-on-surface">مواعيد دقيقة بدون انتظار طويل</span>
+                    <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">confirmation_number</span>
+                    <span class="font-label text-label-md text-on-surface">حجز فوري برقم الدور وكود الحجز</span>
                 </div>
                 <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
                     <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">home_health</span>
-                    <span class="font-label text-label-md text-on-surface">سحب منزلي يومي في فيصل والهرم</span>
+                    <span class="font-label text-label-md text-on-surface">كشف وخدمات طبية منزلية يومية في القاهرة والجيزة</span>
                 </div>
                 <div class="p-3 rounded-md bg-surface-subtle border border-outline flex items-center gap-2.5">
                     <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true">folder_shared</span>
@@ -127,7 +127,7 @@
         <div class="pt-4 border-t border-outline flex flex-col gap-3">
             <div class="flex items-center justify-between gap-2">
                 <h3 class="font-title text-title-md text-on-surface">صور حقيقية من داخل العيادات والاستقبال</h3>
-                <span class="font-label text-label-sm text-on-surface-muted">فرع فيصل — شارع الدكتور لاشين</span>
+                <span class="font-label text-label-sm text-on-surface-muted">القاهرة والجيزة — مركز البركة الطبي</span>
             </div>
             @php
                 $gallery = [
@@ -188,6 +188,61 @@
             </div>
         </div>
 
+        {{-- HOME MEDICAL SERVICES SHOWCASE --}}
+        <div id="home-services" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm mb-2">
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">home_health</span>
+                        <span>متوفر في القاهرة والجيزة</span>
+                    </span>
+                    <h2 class="font-headline text-headline-md text-on-surface">الكشف المنزلي والخدمات الطبية المنزلية</h2>
+                    <p class="font-body text-body-sm text-on-surface-muted mt-1">
+                        نصل إليك أينما كنت في القاهرة والجيزة — كشف منزلي وجميع الخدمات الطبية والتمريضية والتشخيصية داخل منزلك
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-success hover:bg-primary-hover text-on-primary font-label text-label-md transition-colors">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chat</span>
+                        <span>اطلب خدمة منزلية واتساب</span>
+                    </a>
+                    <a href="#booking"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary font-label text-label-md transition-colors">
+                        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">medical_services</span>
+                        <span>احجز أونلاين</span>
+                    </a>
+                </div>
+            </div>
+
+            @php
+                $homeMedicalServices = [
+                    ['icon' => 'stethoscope', 'title' => 'كشف منزلي', 'desc' => 'زيارة أطباء متخصصين للمنزل لتقييم الحالة ومتابعة العلاج'],
+                    ['icon' => 'vaccines', 'title' => 'خدمات التمريض المنزلي', 'desc' => 'تركيب محاليل، حقن، كانيولا، وغيار جروح على يد فريق تمريض متخصص'],
+                    ['icon' => 'healing', 'title' => 'جراحة صغرى منزلية', 'desc' => 'خياطة الجروح، فتح الخراج، وإزالة الغرز ومتابعة ما بعد العمليات'],
+                    ['icon' => 'ultrasound', 'title' => 'سونار منزلي', 'desc' => 'فحص بالموجات فوق الصوتية بأجهزة محمولة حديثة في منزلك'],
+                    ['icon' => 'monitor_heart', 'title' => 'رسم قلب بالمنزل', 'desc' => 'عمل رسم قلب كهربائي فوري بالمنزل وتقييم الحالة القلبية'],
+                    ['icon' => 'bloodtype', 'title' => 'متابعة الضغط والسكر', 'desc' => 'قياسات دورية دقيقة لمتابعة ضغط الدم ومستوى السكر بالمنزل'],
+                    ['icon' => 'radiology', 'title' => 'أشعة منزلية', 'desc' => 'إجراء الأشعة السينية المتنقلة بالمنزل دون الحاجة لنقل المريض'],
+                    ['icon' => 'biotech', 'title' => 'سحب تحاليل منزلية', 'desc' => 'سحب العينات من المنزل وإرسال نتائج التحاليل فور جاهزيتها'],
+                ];
+            @endphp
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+                @foreach($homeMedicalServices as $hms)
+                    <div class="p-gutter-md rounded-lg bg-surface-subtle border border-outline flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-[21px]" aria-hidden="true">{{ $hms['icon'] }}</span>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="font-title text-title-md text-on-surface">{{ $hms['title'] }}</h3>
+                            <p class="font-body text-body-sm text-on-surface-subtle mt-1">{{ $hms['desc'] }}</p>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
         @if($specialties->isNotEmpty())
             <div class="flex flex-col gap-gutter-md">
                 <div class="flex flex-wrap items-end justify-between gap-2">
@@ -208,8 +263,8 @@
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center justify-between gap-2">
                                     <h3 class="font-title text-title-md text-on-surface">{{ $specialty->name }}</h3>
-                                    @if($specialty->fee_range_label)
-                                        <span class="font-latin text-latin-sm text-primary font-bold shrink-0">{{ $specialty->fee_range_label }}</span>
+                                    @if($specialty->effectiveFeeLabel())
+                                        <span class="font-latin text-latin-sm text-primary font-bold shrink-0">{{ $specialty->effectiveFeeLabel() }}</span>
                                     @endif
                                 </div>
                                 @if($specialty->description)
@@ -225,15 +280,13 @@
 
     {{-- 6. DOCTORS SECTION --}}
     @if($doctors->isNotEmpty())
-        <section id="doctors" x-data="{ search: '', spec: 'all' }" class="flex flex-col gap-gutter-md">
+        <section id="doctors" x-data="{ spec: 'all' }" class="flex flex-col gap-gutter-md">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="shrink-0">
                     <h2 class="font-headline text-headline-md text-on-surface">نخبة الأطباء والاستشاريين</h2>
-                    <p class="font-body text-body-sm text-on-surface-muted">مواعيد واضحة وأسعار كشف محددة مسبقاً</p>
+                    <p class="font-body text-body-sm text-on-surface-muted">أسعار كشف محددة مسبقاً وحجز فوري برقم الدور</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <input type="search" x-model="search" placeholder="ابحث باسم الطبيب..."
-                        class="px-3 py-1.5 rounded-full bg-surface-card border border-outline text-label-sm text-on-surface focus:border-primary outline-none">
                     <div class="flex flex-nowrap sm:flex-wrap overflow-x-auto pb-1 sm:pb-0 gap-1.5 max-w-full">
                         <button type="button" @click="spec = 'all'"
                             :class="spec === 'all' ? 'bg-primary text-on-primary' : 'bg-surface-card border border-outline text-on-surface hover:border-primary'"
@@ -250,7 +303,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
                 @foreach($doctors as $doctor)
                     <article
-                        x-show="(spec === 'all' || spec === '{{ $doctor->specialty_id }}') && (search.trim() === '' || '{{ mb_strtolower($doctor->name) }}'.includes(search.toLowerCase()))"
+                        x-show="spec === 'all' || spec === '{{ $doctor->specialty_id }}'"
                         class="bg-surface-card rounded-lg border border-outline overflow-hidden shadow-sm flex flex-col justify-between">
                         <div class="relative aspect-[4/3] bg-surface-subtle overflow-hidden flex items-center justify-center">
                             @if($doctor->photo)
@@ -273,7 +326,7 @@
                                 <div class="font-body text-body-sm text-on-surface-subtle mt-1">{{ $doctor->scheduleText() }}</div>
                             </div>
                             <div class="pt-3 border-t border-outline flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                                <span class="font-title text-title-md text-on-surface">{{ $doctor->feeFormatted() }}</span>
+                                <span class="font-title text-title-md text-on-surface">{{ $doctor->onlineFeeFormatted() }}</span>
                                 <div class="flex items-center gap-1.5">
                                     <a href="{{ route('doctors.show', $doctor) }}" class="px-3 py-1.5 rounded-md bg-surface-subtle border border-outline text-on-surface font-label text-label-sm hover:border-primary">التفاصيل</a>
                                     <a href="#booking"
@@ -395,14 +448,14 @@
     <section id="booking" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-start">
         <div class="lg:col-span-5 flex flex-col gap-3">
             <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">حجز فوري أونلاين</span>
-            <h2 class="font-headline text-headline-md text-on-surface">احجز موعدك في العيادة أو السحب المنزلي</h2>
+            <h2 class="font-headline text-headline-md text-on-surface">احجز دورك في العيادة أو اطلب خدمة منزلية</h2>
             <p class="font-body text-body-sm text-on-surface-subtle">
-                بمجرد إرسال الطلب، يصدر لك كود حجز فوري ويتواصل معك فريق الاستقبال لتأكيد الموعد.
+                بمجرد إرسال الطلب، يظهر لك مباشرة <strong>رقم الدور</strong> و<strong>كود الحجز</strong> لتتوجه لدفع الرسوم بالمركز أو التحويل الإلكتروني.
             </p>
             <div class="p-4 rounded-md bg-surface-subtle border border-outline flex flex-col gap-2 text-body-sm">
                 <div class="flex items-center gap-2 font-label text-label-md text-on-surface">
                     <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">location_on</span>
-                    <span>{{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل' }}</span>
+                    <span>{{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة الطبي — القاهرة والجيزة' }}</span>
                 </div>
                 <div class="flex items-start gap-2 text-on-surface-subtle">
                     <span class="material-symbols-outlined text-[18px] text-primary mt-0.5" aria-hidden="true">call</span>
@@ -436,9 +489,9 @@
         <div class="lg:col-span-5 flex flex-col justify-between gap-4">
             <div class="flex flex-col gap-2">
                 <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">موقع الفرع ومواعيد العمل</span>
-                <h2 class="font-headline text-headline-md text-on-surface">زورونا في مركز البركة — شارع الدكتور لاشين</h2>
+                <h2 class="font-headline text-headline-md text-on-surface">زورونا في مركز البركة الطبي — القاهرة والجيزة</h2>
                 <p class="font-body text-body-sm text-on-surface-subtle">
-                    {{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة — شارع الدكتور لاشين، فيصل، الجيزة.' }}
+                    {{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة الطبي — القاهرة والجيزة (عيادات متخصصة وخدمات طبية منزلية).' }}
                 </p>
             </div>
             <div class="flex flex-col gap-2.5 text-body-sm">
@@ -482,8 +535,8 @@
                 <div class="flex items-center gap-2">
                     <span class="material-symbols-outlined text-[24px] text-primary" aria-hidden="true">map</span>
                     <div>
-                        <div class="font-title text-title-md text-on-surface">مركز البركة — شارع الدكتور لاشين، فيصل</div>
-                        <div class="font-latin text-latin-sm text-on-surface-muted" dir="ltr">29.9973° N, 31.1489° E • Giza, Egypt</div>
+                        <div class="font-title text-title-md text-on-surface">مركز البركة الطبي — القاهرة والجيزة</div>
+                        <div class="font-latin text-latin-sm text-on-surface-muted" dir="ltr">29.9973° N, 31.1489° E • Cairo & Giza, Egypt</div>
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -491,8 +544,8 @@
                     <a href="{{ $mapUrl }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover whitespace-nowrap">فتح في Google Maps</a>
                 </div>
             </div>
-            <a href="{{ $mapUrl }}" target="_blank" rel="noopener noreferrer" aria-label="فتح موقع مركز البركة — شارع الدكتور لاشين على خرائط جوجل" class="block flex-1 rounded-md overflow-hidden border border-outline bg-surface-card min-h-[240px] relative group">
-                <svg viewBox="0 0 640 260" class="w-full h-full min-h-[240px] block" role="img" aria-label="خريطة شارع الملك فيصل — شارع الدكتور لاشين">
+            <a href="{{ $mapUrl }}" target="_blank" rel="noopener noreferrer" aria-label="فتح موقع مركز البركة الطبي — القاهرة والجيزة على خرائط جوجل" class="block flex-1 rounded-md overflow-hidden border border-outline bg-surface-card min-h-[240px] relative group">
+                <svg viewBox="0 0 640 260" class="w-full h-full min-h-[240px] block" role="img" aria-label="خريطة مركز البركة الطبي — القاهرة والجيزة">
                     <rect width="640" height="260" fill="#F1F5F9"></rect>
                     <rect x="24" y="20" width="170" height="78" rx="8" fill="#E2E8F0"></rect>
                     <rect x="218" y="20" width="190" height="78" rx="8" fill="#E2E8F0"></rect>
@@ -504,18 +557,18 @@
                     <rect x="408" y="0" width="24" height="260" fill="#FFFFFF"></rect>
                     <rect x="0" y="108" width="640" height="44" fill="#FFFFFF"></rect>
                     <line x1="0" y1="130" x2="640" y2="130" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="10 8"></line>
-                    <text x="115" y="135" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" font-family="Cairo">شارع الملك فيصل الرئيسي</text>
-                    <text x="520" y="135" text-anchor="middle" fill="#475569" font-size="12" font-weight="600" font-family="Cairo">اتجاه الجيزة / الهرم</text>
+                    <text x="115" y="135" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">محور القاهرة الرئيسي</text>
+                    <text x="520" y="135" text-anchor="middle" fill="#475569" font-size="12" font-weight="600" font-family="Tajawal, Noto Sans Arabic, sans-serif">اتجاه الجيزة</text>
                     <rect x="456" y="42" width="136" height="36" rx="6" fill="#CCFBF1" stroke="#0E7C7B" stroke-width="1.5"></rect>
-                    <text x="524" y="64" text-anchor="middle" fill="#0B2545" font-size="12" font-weight="700" font-family="Cairo">شارع الدكتور لاشين</text>
+                    <text x="524" y="64" text-anchor="middle" fill="#0B2545" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة الطبي</text>
                     <circle cx="313" cy="96" r="24" fill="#0E7C7B" opacity="0.16"></circle>
                     <path d="M313 44 C298 44 287 55 287 70 C287 89 313 114 313 114 C313 114 339 89 339 70 C339 55 328 44 313 44 Z" fill="#0E7C7B"></path>
                     <circle cx="313" cy="69" r="9" fill="#FFFFFF"></circle>
                     <rect x="210" y="176" width="206" height="38" rx="8" fill="#0B2545"></rect>
-                    <text x="313" y="199" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700" font-family="Cairo">مركز البركة — شارع الدكتور لاشين</text>
+                    <text x="313" y="199" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة — القاهرة والجيزة</text>
                 </svg>
             </a>
-            <div class="text-label-sm text-on-surface-muted font-body">مركز البركة — شارع الدكتور لاشين، فيصل، الجيزة • موقف سيارات متاح أمام المركز.</div>
+            <div class="text-label-sm text-on-surface-muted font-body">مركز البركة الطبي — القاهرة والجيزة • موقف سيارات متاح أمام المركز.</div>
         </div>
     </section>
 @endsection

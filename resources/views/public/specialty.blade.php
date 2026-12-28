@@ -1,7 +1,7 @@
 @extends('layouts.public')
 
 @section('title', "{$specialty->name} | مركز البركة الطبي")
-@section('meta_description', $specialty->description ?: "أطباء ومواعيد تخصص {$specialty->name} في مركز البركة الطبي — فرع فيصل.")
+@section('meta_description', $specialty->description ?: "أطباء تخصص {$specialty->name} في مركز البركة الطبي — القاهرة والجيزة.")
 
 @section('content')
     <div class="flex flex-col gap-4">
@@ -37,10 +37,10 @@
                         @endif
                         <div class="text-xs text-on-surface-muted mt-auto pt-2 border-t border-outline flex items-center justify-between">
                             <span>{{ $doctor->scheduleText() }}</span>
-                            <span class="font-bold text-primary">{{ $doctor->feeFormatted() }}</span>
+                            <span class="font-bold text-primary">{{ $doctor->onlineFeeFormatted() }}</span>
                         </div>
                         <a href="{{ route('doctors.show', $doctor) }}" class="mt-2 text-center px-3 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold">
-                            حجز موعد
+                            احجز دورك الآن
                         </a>
                     </div>
                 </article>

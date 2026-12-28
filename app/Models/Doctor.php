@@ -100,6 +100,22 @@ class Doctor extends Model
         return "{$days} • {$from} – {$to}";
     }
 
+    public function onlineFeePiasters(): int
+    {
+        $this->loadMissing('specialty');
+
+        if ($this->specialty?->consultation_fee_piasters !== null) {
+            return (int) $this->specialty->consultation_fee_piasters;
+        }
+
+        return (int) $this->fee_piasters;
+    }
+
+    public function onlineFeeFormatted(): string
+    {
+        return Money::format($this->onlineFeePiasters());
+    }
+
     public function feeFormatted(): string
     {
         return Money::format($this->fee_piasters);

@@ -1,28 +1,28 @@
 <div class="sm:col-span-2 flex flex-col gap-2.5 pt-1">
-    <span class="text-xs font-bold text-on-surface">طريقة الدفع المفضلة</span>
+    <span class="text-sm font-bold text-on-surface">طريقة الدفع المفضلة</span>
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <label class="flex items-start gap-2 p-2.5 rounded-md border cursor-pointer transition-colors {{ $preferredPaymentMethod === 'cash' ? 'bg-primary-container border-primary text-on-primary-container' : 'bg-surface-subtle border-outline text-on-surface' }}">
+        <label class="flex items-start gap-2 p-3 rounded-md border cursor-pointer transition-colors {{ $preferredPaymentMethod === 'cash' ? 'bg-primary-container border-primary text-on-primary-container' : 'bg-surface-subtle border-outline text-on-surface' }}">
             <input type="radio" wire:model.live="preferredPaymentMethod" value="cash" class="mt-0.5">
             <span class="flex flex-col">
-                <span class="text-xs font-bold">نقدي في المكان</span>
-                <span class="text-[11px] opacity-80">السداد عند الحضور بالمركز</span>
+                <span class="text-sm font-bold">نقدي في المكان</span>
+                <span class="text-xs opacity-85">السداد عند الحضور بالمركز</span>
             </span>
         </label>
 
-        <label class="flex items-start gap-2 p-2.5 rounded-md border cursor-pointer transition-colors {{ $preferredPaymentMethod === 'instapay' ? 'bg-primary-container border-primary text-on-primary-container' : 'bg-surface-subtle border-outline text-on-surface' }}">
+        <label class="flex items-start gap-2 p-3 rounded-md border cursor-pointer transition-colors {{ $preferredPaymentMethod === 'instapay' ? 'bg-primary-container border-primary text-on-primary-container' : 'bg-surface-subtle border-outline text-on-surface' }}">
             <input type="radio" wire:model.live="preferredPaymentMethod" value="instapay" class="mt-0.5">
             <span class="flex flex-col">
-                <span class="text-xs font-bold">إنستاباي (InstaPay)</span>
-                <span class="text-[11px] font-latin tabular-nums opacity-85" dir="ltr">{{ $transferPhone }}</span>
+                <span class="text-sm font-bold">إنستاباي (InstaPay)</span>
+                <span class="text-xs font-latin tabular-nums opacity-90" dir="ltr">{{ $transferPhone }}</span>
             </span>
         </label>
 
-        <label class="flex items-start gap-2 p-2.5 rounded-md border cursor-pointer transition-colors {{ $preferredPaymentMethod === 'wallet' ? 'bg-primary-container border-primary text-on-primary-container' : 'bg-surface-subtle border-outline text-on-surface' }}">
+        <label class="flex items-start gap-2 p-3 rounded-md border cursor-pointer transition-colors {{ $preferredPaymentMethod === 'wallet' ? 'bg-primary-container border-primary text-on-primary-container' : 'bg-surface-subtle border-outline text-on-surface' }}">
             <input type="radio" wire:model.live="preferredPaymentMethod" value="wallet" class="mt-0.5">
             <span class="flex flex-col">
-                <span class="text-xs font-bold">فودافون كاش</span>
-                <span class="text-[11px] font-latin tabular-nums opacity-85" dir="ltr">{{ $transferPhone }}</span>
+                <span class="text-sm font-bold">فودافون كاش</span>
+                <span class="text-xs font-latin tabular-nums opacity-90" dir="ltr">{{ $transferPhone }}</span>
             </span>
         </label>
     </div>

@@ -41,6 +41,10 @@ class LatestPendingAppointments extends TableWidget
                 TextColumn::make('booking_code')
                     ->label('الكود')
                     ->extraAttributes(['dir' => 'ltr']),
+                TextColumn::make('queue_number')
+                    ->label('الدور')
+                    ->badge()
+                    ->color('info'),
                 TextColumn::make('patient_name')
                     ->label('المريض'),
                 TextColumn::make('patient_phone')
@@ -54,12 +58,18 @@ class LatestPendingAppointments extends TableWidget
                 TextColumn::make('appointment_date')
                     ->label('التاريخ')
                     ->date('Y-m-d'),
-                TextColumn::make('slot_time')
-                    ->label('الموعد')
-                    ->formatStateUsing(fn (?string $state): string => SlotFormatter::toArabic12h($state)),
                 TextColumn::make('total_piasters')
-                    ->label('الإجمالي')
+                    ->label('المبلغ المطلوب')
+                    ->weight('bold')
+                    ->color('primary')
                     ->formatStateUsing(fn (int $state): string => Money::format($state)),
+                TextColumn::make('preferred_payment_method')
+                    ->label('طريقة الدفع')
+                    ->badge()
+                    ->placeholder('—'),
+                TextColumn::make('payment_reference_note')
+                    ->label('مرجع التحويل')
+                    ->placeholder('—'),
             ])
             ->recordActions([
                 AppointmentActions::confirm(),

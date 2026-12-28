@@ -355,3 +355,227 @@ test('public booking supports cash on site, instapay, and vodafone cash on 01099
     expect($cashAppt->preferred_payment_method)->toBe(\App\Enums\PaymentMethod::Cash)
         ->and($cashAppt->payment_reference_note)->toBeNull();
 });
+
+test('public site hides slot selection and nursing doctors, updates Cairo and Giza branding, and showcases home medical services', function (): void {
+    $nursingSpec = Specialty::query()->create([
+        'name' => 'التمريض',
+        'slug' => 'nursing',
+        'fixed_doctor_fee_piasters' => 500,
+        'is_active' => true,
+    ]);
+    $nursePrac = Doctor::query()->create([
+        'specialty_id' => $nursingSpec->id,
+        'name' => 'ممرضة إيمان',
+        'slug' => 'nurse-iman-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
+    $generalSpec = Specialty::query()->create([
+        'name' => 'خدمات عامة',
+        'slug' => 'khdmat-aaam',
+        'is_active' => true,
+    ]);
+    $generalDoc = Doctor::query()->create([
+        'specialty_id' => $generalSpec->id,
+        'name' => 'د. مروة خدمات',
+        'slug' => 'doc-general-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
+    $clinicSpec = Specialty::query()->create([
+        'name' => 'باطنة',
+        'slug' => 'int-' . uniqid(),
+        'default_commission_percent' => 50,
+        'is_active' => true,
+    ]);
+    $doc = Doctor::query()->create([
+        'specialty_id' => $clinicSpec->id,
+        'name' => 'د. مصطفى فهمي',
+        'slug' => 'doc-m-' . uniqid(),
+        'fee_piasters' => 25000,
+        'is_available' => true,
+    ]);
+
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('القاهرة والجيزة')
+        ->assertSee('Tajawal')
+        ->assertDontSee('ابحث باسم الطبيب')
+        ->assertSee('كشف منزلي')
+        ->assertSee('خدمات التمريض المنزلي')
+        ->assertSee('جراحة صغرى منزلية')
+        ->assertSee('سونار منزلي')
+        ->assertSee('رسم قلب بالمنزل')
+        ->assertSee('متابعة الضغط والسكر')
+        ->assertSee('أشعة منزلية')
+        ->assertSee('د. مصطفى فهمي')
+        ->assertDontSee('ممرضة إيمان')
+        ->assertDontSee('خدمات عامة')
+        ->assertDontSee('د. مروة خدمات')
+        ->assertDontSee('فيصل')
+        ->assertDontSee('الهرم');
+
+    $this->get(route('specialties.show', $nursingSpec))->assertNotFound();
+    $this->get(route('doctors.show', $nursePrac))->assertNotFound();
+    $this->get(route('specialties.show', $generalSpec))->assertNotFound();
+    $this->get(route('doctors.show', $generalDoc))->assertNotFound();
+
+    $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+
+    \Livewire\Livewire::test(\App\Livewire\PublicBookingForm::class)
+        ->assertDontSee('الموعد المتاح')
+        ->assertDontSee('الفترة المفضلة')
+        ->assertDontSee('ممرضة إيمان')
+        ->assertDontSee('خدمات عامة')
+        ->assertDontSee('د. مروة خدمات')
+        ->set('specialtyId', $clinicSpec->id)
+        ->set('doctorId', $doc->id)
+        ->set('appointmentDate', $date)
+        ->set('patientName', 'يوسف عادل')
+        ->set('patientPhone', '01055554444')
+        ->call('submitClinic')
+        ->assertHasNoErrors()
+        ->assertSee('رقم الدور')
+        ->assertSee('#1')
+        ->assertSee('كود الحجز');
+
+    $booked = Appointment::query()->where('patient_name', 'يوسف عادل')->firstOrFail();
+    expect($booked->queue_number)->toBe(1)
+        ->and($booked->slot_time)->not->toBeEmpty();
+});
+
+test('specialty consultation fee appears before and after booking and in pending review widget', function (): void {
+    $specialty = Specialty::create([
+        'name' => 'اختبار سعر الكشف للتخصص',
+        'slug' => 'spec-fee-test-' . uniqid(),
+        'consultation_fee_piasters' => 25000,
+        'is_active' => true,
+    ]);
+
+    $doctor = Doctor::create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. سلمى محمود',
+        'slug' => 'dr-salma-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_active' => true,
+    ]);
+
+    expect($specialty->effectiveFeeLabel())->toContain('250')
+        ->and($doctor->onlineFeePiasters())->toBe(25000)
+        ->and($doctor->feeFormatted())->toBe('0 ج.م');
+
+    $service = \App\Models\Service::create([
+        'specialty_id' => $specialty->id,
+        'name' => 'خدمة عيادة داخلية',
+        'price_piasters' => 12000,
+        'is_active' => true,
+    ]);
+    $staff = \App\Models\User::factory()->create();
+    $walkin = app(\App\Services\BookingService::class)->createClinic(
+        $doctor,
+        now()->toDateString(),
+        null,
+        'مريض استقبال',
+        '01022223333',
+        \App\Enums\AppointmentSource::Walkin,
+        null,
+        null,
+        $staff,
+        null,
+        null,
+        [['service_id' => $service->id, 'quantity' => 1]],
+    );
+    expect($walkin->total_piasters)->toBe(12000);
+
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('اختبار سعر الكشف للتخصص')
+        ->assertSee('250');
+
+    \Livewire\Livewire::test(\App\Livewire\PublicBookingForm::class)
+        ->set('specialtyId', $specialty->id)
+        ->assertSee('سعر الكشف المطلوب')
+        ->assertSee('250')
+        ->set('doctorId', $doctor->id)
+        ->set('appointmentDate', now()->addDay()->toDateString())
+        ->set('patientName', 'كريم طارق')
+        ->set('patientPhone', '01099887766')
+        ->call('submitClinic')
+        ->assertHasNoErrors()
+        ->assertSee('250')
+        ->assertSee('كود الحجز');
+
+    $booked = Appointment::query()->where('patient_name', 'كريم طارق')->firstOrFail();
+    expect($booked->total_piasters)->toBe(25000);
+
+    $booked->update(['payment_reference_note' => 'INSTA-778899']);
+
+    \Spatie\Permission\Models\Role::findOrCreate('admin');
+    $admin = \App\Models\User::factory()->create();
+    $admin->assignRole('admin');
+
+    $this->actingAs($admin);
+
+    \Livewire\Livewire::test(\App\Filament\Widgets\LatestPendingAppointments::class)
+        ->assertSee('المبلغ المطلوب')
+        ->assertSee('كريم طارق')
+        ->assertSee('250')
+        ->assertSee('INSTA-778899');
+});
+
+test('SyncSpecialtyOnlineFeesSeeder populates online specialty consultation fees from services without overwriting existing values', function (): void {
+    $internal = Specialty::create([
+        'name' => 'الباطنة والجهاز الهضمي',
+        'slug' => 'internal-medicine',
+        'is_active' => true,
+    ]);
+    \App\Models\Service::create([
+        'code' => '7',
+        'specialty_id' => $internal->id,
+        'name' => 'كشف باطنه',
+        'price_piasters' => 20000,
+        'is_active' => true,
+    ]);
+
+    $orthopedics = Specialty::create([
+        'name' => 'العظام والمفاصل',
+        'slug' => 'orthopedics',
+        'is_active' => true,
+    ]);
+    \App\Models\Service::create([
+        'code' => '98989',
+        'specialty_id' => $orthopedics->id,
+        'name' => 'كشف عظام',
+        'price_piasters' => 18000,
+        'is_active' => true,
+    ]);
+    \App\Models\Service::create([
+        'code' => '13',
+        'specialty_id' => $orthopedics->id,
+        'name' => 'كشف عظام',
+        'price_piasters' => 21000,
+        'is_active' => true,
+    ]);
+
+    $dentistry = Specialty::create([
+        'name' => 'الأسنان وتجميل الأسنان',
+        'slug' => 'dentistry',
+        'is_active' => true,
+    ]);
+
+    $dermatology = Specialty::create([
+        'name' => 'الجلدية والتجميل',
+        'slug' => 'dermatology',
+        'consultation_fee_piasters' => 22000,
+        'is_active' => true,
+    ]);
+
+    app(\Database\Seeders\SyncSpecialtyOnlineFeesSeeder::class)->run();
+
+    expect($internal->fresh()->consultation_fee_piasters)->toBe(20000)
+        ->and($orthopedics->fresh()->consultation_fee_piasters)->toBe(21000)
+        ->and($dentistry->fresh()->consultation_fee_piasters)->toBe(7000)
+        ->and($dermatology->fresh()->consultation_fee_piasters)->toBe(22000);
+});

@@ -263,6 +263,10 @@ class AppointmentResource extends Resource
                     ->badge()
                     ->placeholder('—')
                     ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('payment_reference_note')
+                    ->label('مرجع التحويل')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->label('الحالة')
                     ->badge(),

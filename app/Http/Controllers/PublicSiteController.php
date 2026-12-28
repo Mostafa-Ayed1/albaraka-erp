@@ -20,7 +20,7 @@ class PublicSiteController extends Controller
         $settings = Setting::allCached();
 
         $specialties = Specialty::query()
-            ->where('is_active', true)
+            ->publicVisible()
             ->whereHas('availableDoctors')
             ->withCount('availableDoctors')
             ->orderBy('sort_order')
@@ -29,7 +29,7 @@ class PublicSiteController extends Controller
         $doctors = Doctor::query()
             ->with(['specialty', 'schedules'])
             ->where('is_available', true)
-            ->whereHas('specialty', fn ($q) => $q->where('is_active', true))
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
             ->orderBy('id')
             ->get();
 
@@ -56,7 +56,7 @@ class PublicSiteController extends Controller
 
     public function specialty(Specialty $specialty): View
     {
-        abort_unless($specialty->is_active, 404);
+        abort_unless($specialty->isPublicVisible(), 404);
 
         $settings = Setting::allCached();
         $doctors = $specialty->availableDoctors()
@@ -68,10 +68,10 @@ class PublicSiteController extends Controller
 
     public function doctor(Doctor $doctor): View
     {
-        abort_unless($doctor->is_available, 404);
+        $doctor->load(['specialty', 'schedules']);
+        abort_unless($doctor->is_available && ($doctor->specialty?->isPublicVisible() ?? false), 404);
 
         $settings = Setting::allCached();
-        $doctor->load(['specialty', 'schedules']);
 
         return view('public.doctor', compact('settings', 'doctor'));
     }
@@ -94,8 +94,11 @@ class PublicSiteController extends Controller
 
     public function sitemap(): Response
     {
-        $specialties = Specialty::query()->where('is_active', true)->whereHas('availableDoctors')->get();
-        $doctors = Doctor::query()->where('is_available', true)->get();
+        $specialties = Specialty::query()->publicVisible()->whereHas('availableDoctors')->get();
+        $doctors = Doctor::query()
+            ->where('is_available', true)
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
+            ->get();
         $newsPosts = NewsPost::query()->where('is_published', true)->get();
 
         $xml = view('public.sitemap', compact('specialties', 'doctors', 'newsPosts'))->render();

@@ -72,7 +72,7 @@ class StatsOverview extends Widget
 
         $todayRemaining = (int) Appointment::query()
             ->whereDate('appointment_date', $today)
-            ->where('status', '!=', AppointmentStatus::Cancelled->value)
+            ->whereNotIn('status', [AppointmentStatus::Cancelled->value, AppointmentStatus::Pending->value])
             ->when($scopeToUserOnly, fn (Builder $q) => $q->where('confirmed_by', $user->id))
             ->selectRaw('COALESCE(SUM(total_piasters - paid_piasters), 0) as rem')
             ->value('rem');

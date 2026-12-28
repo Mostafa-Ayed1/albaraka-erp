@@ -39,13 +39,13 @@
                 @endif
                 <div class="flex flex-wrap gap-4 pt-2 border-t border-outline text-xs font-bold">
                     <span>المواعيد: {{ $doctor->scheduleText() }}</span>
-                    <span class="text-primary">سعر الكشف: {{ $doctor->feeFormatted() }}</span>
+                    <span class="text-primary">سعر الكشف: {{ $doctor->onlineFeeFormatted() }}</span>
                 </div>
             </div>
         </div>
 
         <section class="bg-surface-card rounded-xl border border-outline p-6">
-            <h2 class="font-headline text-lg font-extrabold text-on-surface mb-4">احجز موعد مع {{ $doctor->name }}</h2>
+            <h2 class="font-headline text-lg font-extrabold text-on-surface mb-4">احجز دورك مع {{ $doctor->name }}</h2>
             <livewire:public-booking-form :initial-doctor-id="$doctor->id" />
         </section>
     </div>

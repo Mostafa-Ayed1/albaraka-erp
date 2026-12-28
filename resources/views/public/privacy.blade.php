@@ -1,7 +1,7 @@
 @extends('layouts.public')
 
 @section('title', 'سياسة الخصوصية | مركز البركة الطبي')
-@section('meta_description', 'سياسة الخصوصية وحماية بيانات المرضى في مركز البركة الطبي — فرع فيصل.')
+@section('meta_description', 'سياسة الخصوصية وحماية بيانات المرضى في مركز البركة الطبي — القاهرة والجيزة.')
 
 @section('content')
     <div class="bg-surface-card rounded-xl border border-outline p-6 flex flex-col gap-4 max-w-3xl mx-auto w-full">

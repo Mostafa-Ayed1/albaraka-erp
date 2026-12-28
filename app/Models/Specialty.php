@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Casts\PercentCast;
+use App\Support\Money;
 use App\Support\SlugGenerator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -21,6 +23,7 @@ class Specialty extends Model
         'icon',
         'description',
         'fee_range_label',
+        'consultation_fee_piasters',
         'default_commission_percent',
         'fixed_doctor_fee_piasters',
         'is_active',
@@ -133,6 +136,7 @@ class Specialty extends Model
     protected function casts(): array
     {
         return [
+            'consultation_fee_piasters' => 'integer',
             'default_commission_percent' => PercentCast::class,
             'fixed_doctor_fee_piasters' => 'integer',
             'is_active' => 'boolean',
@@ -163,5 +167,34 @@ class Specialty extends Model
     public function workstations(): BelongsToMany
     {
         return $this->belongsToMany(Workstation::class, 'specialty_workstation')->withTimestamps();
+    }
+
+    public function effectiveFeeLabel(): ?string
+    {
+        if ($this->consultation_fee_piasters !== null) {
+            return Money::format($this->consultation_fee_piasters);
+        }
+
+        return filled($this->fee_range_label) ? $this->fee_range_label : null;
+    }
+
+    public function scopePublicVisible(Builder $query): Builder
+    {
+        return $query->where('is_active', true)
+            ->whereNotIn('slug', ['nursing', 'khdmat-aaam', 'general-services'])
+            ->where('name', 'not like', '%تمريض%')
+            ->where('name', 'not like', '%خدمات عامة%')
+            ->where('name', 'not like', '%خدمات عامه%');
+    }
+
+    public function isPublicVisible(): bool
+    {
+        $name = (string) $this->name;
+
+        return (bool) $this->is_active
+            && ! in_array($this->slug, ['nursing', 'khdmat-aaam', 'general-services'], true)
+            && ! str_contains($name, 'تمريض')
+            && ! str_contains($name, 'خدمات عامة')
+            && ! str_contains($name, 'خدمات عامه');
     }
 }

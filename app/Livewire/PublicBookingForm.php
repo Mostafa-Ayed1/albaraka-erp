@@ -51,6 +51,7 @@ class PublicBookingForm extends Component
 
     // Confirmation state
     public ?string $confirmedBookingCode = null;
+    public ?int $confirmedQueueNumber = null;
     public ?string $confirmedTotalFormatted = null;
     public ?string $confirmedMessage = null;
     public ?string $whatsappPrescriptionUrl = null;
@@ -60,16 +61,22 @@ class PublicBookingForm extends Component
         $this->appointmentDate = now('Africa/Cairo')->toDateString();
 
         if ($initialDoctorId) {
-            $doctor = Doctor::query()->where('is_available', true)->find($initialDoctorId);
+            $doctor = Doctor::query()
+                ->where('is_available', true)
+                ->whereHas('specialty', fn ($q) => $q->publicVisible())
+                ->find($initialDoctorId);
             if ($doctor) {
                 $this->specialtyId = $doctor->specialty_id;
                 $this->doctorId = $doctor->id;
             }
         } elseif ($initialSpecialtyId) {
-            $this->specialtyId = $initialSpecialtyId;
-        } else {
+            $visibleSpecialty = Specialty::query()->publicVisible()->find($initialSpecialtyId);
+            $this->specialtyId = $visibleSpecialty?->id;
+        }
+
+        if (! $this->specialtyId) {
             $firstSpecialty = Specialty::query()
-                ->where('is_active', true)
+                ->publicVisible()
                 ->whereHas('availableDoctors')
                 ->orderBy('sort_order')
                 ->first();
@@ -80,6 +87,7 @@ class PublicBookingForm extends Component
             $this->doctorId = Doctor::query()
                 ->where('specialty_id', $this->specialtyId)
                 ->where('is_available', true)
+                ->whereHas('specialty', fn ($q) => $q->publicVisible())
                 ->value('id');
         }
     }
@@ -87,7 +95,10 @@ class PublicBookingForm extends Component
     #[On('select-doctor')]
     public function selectDoctor(int $doctorId): void
     {
-        $doctor = Doctor::query()->where('is_available', true)->find($doctorId);
+        $doctor = Doctor::query()
+            ->where('is_available', true)
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
+            ->find($doctorId);
         if (! $doctor) {
             return;
         }
@@ -142,7 +153,6 @@ class PublicBookingForm extends Component
         $this->validate([
             'doctorId' => ['required', 'integer', 'exists:doctors,id'],
             'appointmentDate' => ['required', 'date'],
-            'slotTime' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'patientName' => ['required', 'string', 'min:2', 'max:120'],
             'patientPhone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -151,7 +161,6 @@ class PublicBookingForm extends Component
         ], [
             'doctorId.required' => 'اختر الطبيب.',
             'appointmentDate.required' => 'اختر التاريخ.',
-            'slotTime.required' => 'اختر الموعد المتاح.',
             'patientName.required' => 'اكتب اسم المريض.',
             'patientPhone.required' => 'اكتب رقم الموبايل.',
             'patientPhone.regex' => 'رقم الموبايل غير صحيح (مثال: 010xxxxxxxx).',
@@ -159,13 +168,16 @@ class PublicBookingForm extends Component
 
         $this->enforcePerPhonePendingLimit($this->patientPhone);
 
-        $doctor = Doctor::query()->where('is_available', true)->findOrFail($this->doctorId);
+        $doctor = Doctor::query()
+            ->where('is_available', true)
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
+            ->findOrFail($this->doctorId);
         $preferredMethod = PaymentMethod::from($this->preferredPaymentMethod);
 
         $appointment = $bookingService->createClinic(
             $doctor,
             $this->appointmentDate,
-            $this->slotTime,
+            null,
             $this->patientName,
             $this->patientPhone,
             AppointmentSource::Website,
@@ -177,10 +189,11 @@ class PublicBookingForm extends Component
         );
 
         $this->confirmedBookingCode = $appointment->booking_code;
+        $this->confirmedQueueNumber = $appointment->queue_number;
         $this->confirmedTotalFormatted = Money::format($appointment->total_piasters);
         $this->confirmedMessage = $preferredMethod === PaymentMethod::Cash
-            ? 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد نقدي عند الحضور أو حسب ما يتفق عليه الاستقبال.'
-            : "طلبك بانتظار تأكيد الاستقبال — يرجى إتمام التحويل عبر {$preferredMethod->getLabel()} على رقم {$this->transferPhone} وهيتواصل معاك فريقنا لتأكيد الموعد.";
+            ? 'يرجى التوجه للاستقبال لتأكيد الدور وسداد الرسوم نقداً.'
+            : "يرجى إتمام التحويل عبر {$preferredMethod->getLabel()} على رقم {$this->transferPhone} أو التوجه للاستقبال لإتمام السداد.";
         $this->slotTime = '';
         $this->paymentReferenceNote = '';
     }
@@ -197,7 +210,6 @@ class PublicBookingForm extends Component
             'selectedServiceIds' => ['required', 'array', 'min:1'],
             'selectedServiceIds.*' => ['integer', 'exists:services,id'],
             'appointmentDate' => ['required', 'date'],
-            'labPeriod' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'patientName' => ['required', 'string', 'min:2', 'max:120'],
             'patientPhone' => ['required', 'regex:' . PhoneNormalizer::EGYPTIAN_MOBILE_REGEX],
             'address' => ['required_if:labMode,home', 'nullable', 'string', 'max:255'],
@@ -207,7 +219,7 @@ class PublicBookingForm extends Component
         ], [
             'selectedServiceIds.required' => 'اختر تحليل أو باقة واحدة على الأقل.',
             'selectedServiceIds.min' => 'اختر تحليل أو باقة واحدة على الأقل.',
-            'address.required_if' => 'اكتب العنوان بالتفصيل للسحب المنزلي.',
+            'address.required_if' => 'اكتب العنوان بالتفصيل للخدمة المنزلية.',
             'patientName.required' => 'اكتب اسم المريض.',
             'patientPhone.required' => 'اكتب رقم الموبايل.',
             'patientPhone.regex' => 'رقم الموبايل غير صحيح (مثال: 010xxxxxxxx).',
@@ -221,7 +233,7 @@ class PublicBookingForm extends Component
             AppointmentType::from($this->labMode),
             $this->selectedServiceIds,
             $this->appointmentDate,
-            $this->labPeriod,
+            null,
             $this->patientName,
             $this->patientPhone,
             $this->address,
@@ -234,10 +246,11 @@ class PublicBookingForm extends Component
         );
 
         $this->confirmedBookingCode = $appointment->booking_code;
+        $this->confirmedQueueNumber = $appointment->queue_number;
         $this->confirmedTotalFormatted = Money::format($appointment->total_piasters);
         $this->confirmedMessage = $preferredMethod === PaymentMethod::Cash
-            ? 'طلبك بانتظار تأكيد الاستقبال — هيتواصل معاك فريقنا لتأكيد الموعد، والسداد نقدي عند الحضور أو حسب ما يتفق عليه الاستقبال.'
-            : "طلبك بانتظار تأكيد الاستقبال — يرجى إتمام التحويل عبر {$preferredMethod->getLabel()} على رقم {$this->transferPhone} وهيتواصل معاك فريقنا لتأكيد الموعد.";
+            ? 'يرجى التوجه للاستقبال لتأكيد الدور وسداد الرسوم نقداً.'
+            : "يرجى إتمام التحويل عبر {$preferredMethod->getLabel()} على رقم {$this->transferPhone} أو التوجه للاستقبال لإتمام السداد.";
         $this->paymentReferenceNote = '';
     }
 
@@ -280,7 +293,7 @@ class PublicBookingForm extends Component
     public function getSpecialtiesProperty(): Collection
     {
         return Specialty::query()
-            ->where('is_active', true)
+            ->publicVisible()
             ->whereHas('availableDoctors')
             ->orderBy('sort_order')
             ->get();
@@ -295,6 +308,7 @@ class PublicBookingForm extends Component
         return Doctor::query()
             ->where('specialty_id', $this->specialtyId)
             ->where('is_available', true)
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
             ->orderBy('id')
             ->get();
     }
@@ -311,6 +325,25 @@ class PublicBookingForm extends Component
         }
 
         return app(SlotService::class)->availableSlots($doctor, $this->appointmentDate);
+    }
+
+    public function getClinicFeeFormattedProperty(): string
+    {
+        if ($this->doctorId) {
+            $doctor = Doctor::query()->with('specialty')->find($this->doctorId);
+            if ($doctor) {
+                return $doctor->onlineFeeFormatted();
+            }
+        }
+
+        if ($this->specialtyId) {
+            $specialty = Specialty::query()->find($this->specialtyId);
+            if ($specialty && $specialty->consultation_fee_piasters !== null) {
+                return Money::format($specialty->consultation_fee_piasters);
+            }
+        }
+
+        return Money::format(0);
     }
 
     public function getServicesProperty(): Collection
@@ -377,6 +410,7 @@ class PublicBookingForm extends Component
     protected function resetConfirmation(): void
     {
         $this->confirmedBookingCode = null;
+        $this->confirmedQueueNumber = null;
         $this->confirmedTotalFormatted = null;
         $this->confirmedMessage = null;
         $this->whatsappPrescriptionUrl = null;
@@ -395,6 +429,7 @@ class PublicBookingForm extends Component
             'specialties' => $this->specialties,
             'doctors' => $this->doctors,
             'availableSlotsList' => $this->availableSlots,
+            'clinicFeeFormatted' => $this->clinicFeeFormatted,
             'services' => $this->services,
             'labTotalFormatted' => $this->labTotalFormatted,
             'maxFastingHours' => $this->maxFastingHours,

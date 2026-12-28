@@ -1,9 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource/cairo/400.css";
-@import "@fontsource/cairo/500.css";
-@import "@fontsource/cairo/600.css";
-@import "@fontsource/cairo/700.css";
-@import "@fontsource/cairo/800.css";
+@import "@fontsource/tajawal/400.css";
+@import "@fontsource/tajawal/500.css";
+@import "@fontsource/tajawal/700.css";
+@import "@fontsource/tajawal/800.css";
 @import "@fontsource/plus-jakarta-sans/500.css";
 @import "@fontsource/plus-jakarta-sans/600.css";
 @import "@fontsource/plus-jakarta-sans/700.css";
@@ -52,10 +51,10 @@
     --color-info-container: rgb(var(--c-info-container));
     --color-on-info-container: rgb(var(--c-on-info-container));
 
-    --font-headline: "Cairo", sans-serif;
-    --font-title: "Cairo", sans-serif;
-    --font-body: "Cairo", sans-serif;
-    --font-label: "Cairo", sans-serif;
+    --font-headline: "Tajawal", "Noto Sans Arabic", sans-serif;
+    --font-title: "Tajawal", "Noto Sans Arabic", sans-serif;
+    --font-body: "Tajawal", "Noto Sans Arabic", sans-serif;
+    --font-label: "Tajawal", "Noto Sans Arabic", sans-serif;
     --font-latin: "Plus Jakarta Sans", sans-serif;
 
     --spacing-gutter-xs: 4px;
@@ -64,47 +63,51 @@
     --spacing-gutter-lg: 20px;
     --spacing-gutter-xl: 24px;
 
-    --text-headline-lg: 28px;
-    --text-headline-lg--line-height: 36px;
+    --text-headline-lg: 34px;
+    --text-headline-lg--line-height: 44px;
     --text-headline-lg--font-weight: 800;
-    --text-headline-md: 22px;
-    --text-headline-md--line-height: 30px;
+    --text-headline-md: 26px;
+    --text-headline-md--line-height: 36px;
     --text-headline-md--font-weight: 800;
-    --text-title-lg: 18px;
-    --text-title-lg--line-height: 26px;
-    --text-title-lg--font-weight: 700;
-    --text-title-md: 15px;
-    --text-title-md--line-height: 22px;
+    --text-title-lg: 21px;
+    --text-title-lg--line-height: 30px;
+    --text-title-lg--font-weight: 800;
+    --text-title-md: 18px;
+    --text-title-md--line-height: 26px;
     --text-title-md--font-weight: 700;
-    --text-body-md: 14px;
-    --text-body-md--line-height: 22px;
-    --text-body-md--font-weight: 500;
-    --text-body-sm: 13px;
-    --text-body-sm--line-height: 20px;
-    --text-body-sm--font-weight: 500;
-    --text-label-lg: 13px;
-    --text-label-lg--line-height: 18px;
+    --text-body-md: 17px;
+    --text-body-md--line-height: 28px;
+    --text-body-md--font-weight: 600;
+    --text-body-sm: 15px;
+    --text-body-sm--line-height: 24px;
+    --text-body-sm--font-weight: 600;
+    --text-label-lg: 16px;
+    --text-label-lg--line-height: 24px;
     --text-label-lg--font-weight: 700;
-    --text-label-md: 12px;
-    --text-label-md--line-height: 16px;
+    --text-label-md: 15px;
+    --text-label-md--line-height: 22px;
     --text-label-md--font-weight: 700;
-    --text-label-sm: 11px;
-    --text-label-sm--line-height: 16px;
+    --text-label-sm: 13.5px;
+    --text-label-sm--line-height: 20px;
     --text-label-sm--font-weight: 700;
-    --text-latin-lg: 22px;
-    --text-latin-lg--line-height: 28px;
+    --text-latin-lg: 24px;
+    --text-latin-lg--line-height: 32px;
     --text-latin-lg--font-weight: 800;
-    --text-latin-md: 13px;
-    --text-latin-md--line-height: 18px;
+    --text-latin-md: 15px;
+    --text-latin-md--line-height: 22px;
     --text-latin-md--font-weight: 700;
-    --text-latin-sm: 11px;
-    --text-latin-sm--line-height: 16px;
+    --text-latin-sm: 13px;
+    --text-latin-sm--line-height: 18px;
     --text-latin-sm--font-weight: 700;
 
     --radius-sm: 6px;
     --radius-md: 12px;
     --radius-lg: 16px;
     --radius-xl: 20px;
+}
+
+html {
+    font-size: 17px;
 }
 
 :root {
@@ -114,8 +117,8 @@
     --c-surface-card: 255 255 255;
     --c-on-surface-card: 11 37 69;
     --c-surface-subtle: 244 247 250;
-    --c-on-surface-subtle: 51 65 85;
-    --c-on-surface-muted: 91 107 130;
+    --c-on-surface-subtle: 30 41 59;
+    --c-on-surface-muted: 51 65 85;
     --c-outline: 226 232 240;
     --c-outline-strong: 203 213 225;
     --c-primary-container: 230 244 243;
