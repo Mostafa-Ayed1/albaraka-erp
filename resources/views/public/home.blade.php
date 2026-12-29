@@ -1,7 +1,7 @@
 @extends('layouts.public')
 
 @section('title', 'مركز البركة الطبي — القاهرة والجيزة | حجز العيادات والمعمل والخدمات المنزلية')
-@section('meta_description', 'مركز البركة الطبي بالقاهرة والجيزة: احجز دورك أونلاين في جميع التخصصات الطبية أو اطلب الكشف المنزلي وجميع الخدمات الطبية المنزلية (تمريض، جراحة، سونار، رسم قلب، متابعة الضغط والسكر، أشعة منزلية)، مع طوارئ 24 ساعة.')
+@section('meta_description', 'مركز البركة الطبي بالقاهرة والجيزة: احجز دورك أونلاين في جميع التخصصات الطبية أو اطلب الكشف المنزلي وجميع الخدمات الطبية المنزلية (تمريض، جراحة، سونار، رسم قلب، متابعة الضغط والسكر)، مع طوارئ 24 ساعة.')
 
 @push('schema')
 @php
@@ -46,7 +46,7 @@
             </h1>
 
             <p class="font-body text-body-md text-on-surface-subtle max-w-2xl">
-                احجز دورك أونلاين فوراً في جميع التخصصات الطبية أو اطلب باقات المعمل والكشف المنزلي وجميع الخدمات الطبية المنزلية (تمريض، جراحة، سونار، رسم قلب، متابعة الضغط والسكر، وأشعة منزلية) مع طوارئ 24 ساعة.
+                احجز دورك أونلاين فوراً في جميع التخصصات الطبية أو اطلب باقات المعمل والكشف المنزلي وجميع الخدمات الطبية المنزلية (تمريض، جراحة، سونار، رسم قلب، متابعة الضغط والسكر) مع طوارئ 24 ساعة.
             </p>
 
             <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -179,8 +179,8 @@
                             <span class="material-symbols-outlined text-[24px]" aria-hidden="true">biotech</span>
                         </div>
                         <div>
-                            <h3 class="font-title text-title-md text-on-surface">الأشعة والتحاليل الطبية</h3>
-                            <p class="font-body text-body-sm text-on-surface-subtle mt-0.5">أشعة وتحاليل طبية دقيقة وباقات فحص شاملة مع خدمة السحب المنزلي اليومي.</p>
+                            <h3 class="font-title text-title-md text-on-surface">التحاليل الطبية والباقات</h3>
+                            <p class="font-body text-body-sm text-on-surface-subtle mt-0.5">تحاليل طبية دقيقة وباقات فحص شاملة مع خدمة السحب المنزلي اليومي.</p>
                         </div>
                     </div>
                     <a href="#labs" class="px-3 py-1.5 rounded-md bg-primary text-on-primary font-label text-label-sm hover:bg-primary-hover shrink-0 self-end sm:self-center">الباقات</a>
@@ -223,7 +223,6 @@
                     ['icon' => 'ultrasound', 'title' => 'سونار منزلي', 'desc' => 'فحص بالموجات فوق الصوتية بأجهزة محمولة حديثة في منزلك'],
                     ['icon' => 'monitor_heart', 'title' => 'رسم قلب بالمنزل', 'desc' => 'عمل رسم قلب كهربائي فوري بالمنزل وتقييم الحالة القلبية'],
                     ['icon' => 'bloodtype', 'title' => 'متابعة الضغط والسكر', 'desc' => 'قياسات دورية دقيقة لمتابعة ضغط الدم ومستوى السكر بالمنزل'],
-                    ['icon' => 'radiology', 'title' => 'أشعة منزلية', 'desc' => 'إجراء الأشعة السينية المتنقلة بالمنزل دون الحاجة لنقل المريض'],
                     ['icon' => 'biotech', 'title' => 'سحب تحاليل منزلية', 'desc' => 'سحب العينات من المنزل وإرسال نتائج التحاليل فور جاهزيتها'],
                 ];
             @endphp
@@ -359,13 +358,13 @@
             class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="font-headline text-headline-md text-on-surface">الأشعة والتحاليل والباقات الطبية</h2>
-                    <p class="font-body text-body-sm text-on-surface-muted">باقات فحص شاملة وأشعة وتحاليل دقيقة مع إمكانية السحب المنزلي</p>
+                    <h2 class="font-headline text-headline-md text-on-surface">التحاليل والباقات الطبية</h2>
+                    <p class="font-body text-body-sm text-on-surface-muted">باقات فحص شاملة وتحاليل طبية دقيقة مع إمكانية السحب المنزلي</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" @click="tab = 'all'" :class="tab === 'all' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">الكل</button>
                     <button type="button" @click="tab = 'package'" :class="tab === 'package' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">الباقات</button>
-                    <button type="button" @click="tab = 'lab'" :class="tab === 'lab' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">الأشعة والتحاليل</button>
+                    <button type="button" @click="tab = 'lab'" :class="tab === 'lab' ? 'bg-primary text-on-primary' : 'bg-surface-subtle text-on-surface'" class="px-3 py-1.5 rounded-md font-label text-label-sm">التحاليل</button>
                 </div>
             </div>
 

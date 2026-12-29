@@ -136,7 +136,9 @@ class Service extends Model
         return $query
             ->where('is_active', true)
             ->whereNull('specialty_id')
-            ->whereIn('type', [ServiceType::Package->value, ServiceType::Lab->value]);
+            ->whereIn('type', [ServiceType::Package->value, ServiceType::Lab->value])
+            ->where('name', 'not like', '%أشعة%')
+            ->where('name', 'not like', '%اشعة%');
     }
 
     public function getActivitylogOptions(): LogOptions

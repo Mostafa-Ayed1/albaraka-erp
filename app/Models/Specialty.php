@@ -184,6 +184,8 @@ class Specialty extends Model
         'general-services',
         'astkbal',
         'reception',
+        'ashaa',
+        'radiology',
     ];
 
     private const PUBLIC_HIDDEN_NAME_FRAGMENTS = [
@@ -191,6 +193,8 @@ class Specialty extends Model
         'خدمات عامة',
         'خدمات عامه',
         'استقبال',
+        'أشعة',
+        'اشعة',
     ];
 
     public function scopePublicVisible(Builder $query): Builder

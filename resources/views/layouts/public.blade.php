@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'مركز البركة الطبي — القاهرة والجيزة')</title>
-    <meta name="description" content="@yield('meta_description', 'مركز البركة الطبي — القاهرة والجيزة: حجز عيادات أونلاين برقم الدور، أشعة وتحاليل، وكشف وخدمات طبية منزلية شاملة.')">
+    <meta name="description" content="@yield('meta_description', 'مركز البركة الطبي — القاهرة والجيزة: حجز عيادات أونلاين برقم الدور، تحاليل طبية، وكشف وخدمات طبية منزلية شاملة.')">
     <link rel="canonical" href="@yield('canonical', url()->current())">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,7 +60,7 @@
                 <a href="{{ route('home') }}#about" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">عن المركز</a>
                 <a href="{{ route('home') }}#specialties" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">التخصصات</a>
                 <a href="{{ route('home') }}#doctors" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">الأطباء</a>
-                <a href="{{ route('home') }}#labs" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">الأشعة والتحاليل</a>
+                <a href="{{ route('home') }}#labs" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">التحاليل والباقات</a>
                 <a href="{{ route('home') }}#contact" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">تواصل معنا</a>
             </nav>
 
@@ -83,7 +83,7 @@
             <a href="{{ route('home') }}#about" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">عن المركز</a>
             <a href="{{ route('home') }}#specialties" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">التخصصات</a>
             <a href="{{ route('home') }}#doctors" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">الأطباء</a>
-            <a href="{{ route('home') }}#labs" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">الأشعة والتحاليل</a>
+            <a href="{{ route('home') }}#labs" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">التحاليل والباقات</a>
             <a href="{{ route('home') }}#contact" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">تواصل معنا</a>
         </div>
     </header>
