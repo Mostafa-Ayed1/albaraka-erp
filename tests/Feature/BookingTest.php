@@ -433,6 +433,8 @@ test('public site hides slot selection and nursing doctors, updates Cairo and Gi
 
     $this->get('/')
         ->assertOk()
+        ->assertSee('baraka-banner.jpeg?v=')
+        ->assertDontSee('storage/clinic/baraka.jpeg')
         ->assertSee('القاهرة والجيزة')
         ->assertSee('Tajawal')
         ->assertDontSee('ابحث باسم الطبيب')

@@ -82,7 +82,11 @@
 
         <div class="lg:col-span-6 relative">
             <div class="rounded-xl overflow-hidden border border-outline shadow-sm bg-surface-card">
-                <img src="{{ asset('storage/clinic/baraka.jpeg') }}"
+                @php
+                    $heroImgFile = public_path('storage/clinic/baraka-banner.jpeg');
+                    $heroImgVersion = file_exists($heroImgFile) ? (string) filemtime($heroImgFile) : '1';
+                @endphp
+                <img src="{{ asset('storage/clinic/baraka-banner.jpeg') . '?v=' . $heroImgVersion }}"
                     alt="واجهة مركز البركة الطبي — القاهرة والجيزة"
                     class="w-full h-auto max-h-[460px] object-contain object-center bg-surface-subtle">
                 <div class="p-4 bg-surface-card border-t border-outline flex flex-wrap items-center justify-between gap-2">
