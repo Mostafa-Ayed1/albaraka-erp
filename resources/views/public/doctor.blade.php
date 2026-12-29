@@ -30,7 +30,7 @@
             </div>
             <div class="md:col-span-8 flex flex-col gap-3">
                 <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-bold">{{ $doctor->specialty?->name }}</span>
-                <h1 class="font-headline text-2xl font-extrabold text-on-surface">{{ $doctor->name }}</h1>
+                <h1 class="font-headline text-2xl font-extrabold text-primary">{{ $doctor->name }}</h1>
                 @if(filled($doctor->title))
                     <p class="text-sm font-bold text-on-surface-subtle">{{ $doctor->title }}</p>
                 @endif
@@ -45,7 +45,7 @@
         </div>
 
         <section class="bg-surface-card rounded-xl border border-outline p-6">
-            <h2 class="font-headline text-lg font-extrabold text-on-surface mb-4">احجز دورك مع {{ $doctor->name }}</h2>
+            <h2 class="font-headline text-lg font-extrabold text-primary mb-4">احجز دورك مع {{ $doctor->name }}</h2>
             <livewire:public-booking-form :initial-doctor-id="$doctor->id" />
         </section>
     </div>

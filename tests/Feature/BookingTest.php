@@ -435,6 +435,7 @@ test('public site hides slot selection and nursing doctors, updates Cairo and Gi
         ->assertOk()
         ->assertSee('baraka-banner.jpeg?v=')
         ->assertDontSee('storage/clinic/baraka.jpeg')
+        ->assertDontSee('مكتب الاستقبال الرئيسي')
         ->assertSee('القاهرة والجيزة')
         ->assertSee('Tajawal')
         ->assertDontSee('ابحث باسم الطبيب')

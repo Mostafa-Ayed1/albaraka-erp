@@ -11,7 +11,7 @@
                 <span class="material-symbols-outlined text-[26px]" aria-hidden="true">{{ $specialty->icon }}</span>
             </div>
             <div>
-                <h1 class="font-headline text-2xl font-extrabold text-on-surface">{{ $specialty->name }}</h1>
+                <h1 class="font-headline text-2xl font-extrabold text-primary">{{ $specialty->name }}</h1>
                 @if($specialty->description)
                     <p class="text-sm text-on-surface-subtle mt-1">{{ $specialty->description }}</p>
                 @endif
@@ -29,7 +29,7 @@
                         @endif
                     </div>
                     <div class="p-4 flex flex-col gap-2 flex-1">
-                        <h2 class="font-title text-base font-bold text-on-surface">
+                        <h2 class="font-title text-base font-bold text-primary">
                             <a href="{{ route('doctors.show', $doctor) }}" class="hover:text-primary">{{ $doctor->name }}</a>
                         </h2>
                         @if(filled($doctor->title))

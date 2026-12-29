@@ -50,8 +50,8 @@
             <a href="{{ route('home') }}" class="flex items-center gap-3.5 min-w-0">
                 <img src="{{ asset('storage/clinic/logo.jpeg') }}" alt="شعار مركز البركة الطبي" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border border-outline bg-surface-card shrink-0">
                 <div class="min-w-0">
-                    <div class="font-title text-xl sm:text-2xl font-extrabold text-on-surface leading-tight truncate">مركز البركة الطبي</div>
-                    <div class="font-latin text-xs sm:text-sm font-bold text-primary truncate" dir="ltr">Al Baraka Medical Center</div>
+                    <div class="font-title text-xl sm:text-2xl font-extrabold text-primary leading-tight truncate">مركز البركة الطبي</div>
+                    <div class="font-latin text-xs sm:text-sm font-bold text-on-surface-muted truncate" dir="ltr">Al Baraka Medical Center</div>
                 </div>
             </a>
 

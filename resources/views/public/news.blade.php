@@ -10,7 +10,7 @@
             <span class="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-bold">{{ $newsPost->category }}</span>
             <span>{{ $newsPost->published_at->format('Y-m-d') }}</span>
         </div>
-        <h1 class="font-headline text-2xl font-extrabold text-on-surface">{{ $newsPost->title }}</h1>
+        <h1 class="font-headline text-2xl font-extrabold text-primary">{{ $newsPost->title }}</h1>
         @if($newsPost->photo)
             <img src="{{ asset('storage/' . $newsPost->photo) }}" alt="{{ $newsPost->title }}" class="w-full rounded-lg object-cover max-h-96">
         @endif

@@ -113,12 +113,12 @@ html {
 :root {
     color-scheme: light;
     --c-surface: 248 250 255;
-    --c-on-surface: 5 30 71;
+    --c-on-surface: 17 24 39;
     --c-surface-card: 255 255 255;
-    --c-on-surface-card: 5 30 71;
+    --c-on-surface-card: 17 24 39;
     --c-surface-subtle: 241 246 255;
-    --c-on-surface-subtle: 30 41 59;
-    --c-on-surface-muted: 51 65 85;
+    --c-on-surface-subtle: 31 41 55;
+    --c-on-surface-muted: 55 65 81;
     --c-outline: 219 230 247;
     --c-outline-strong: 191 212 242;
     --c-primary-container: 207 226 255;
@@ -163,7 +163,7 @@ html.dark #contact svg rect[fill="#FFFFFF"] { fill: #334155; }
 html.dark #contact svg line[stroke="#CBD5E1"] { stroke: #64748B; }
 html.dark #contact svg text[fill="#475569"] { fill: #E2E8F0; }
 html.dark #contact svg rect[fill="#CFE2FF"] { fill: #172554; stroke: #60A5FA; }
-html.dark #contact svg text[fill="#051E47"] { fill: #BFDBFE; }
+html.dark #contact svg text[fill="#0A3D8F"] { fill: #BFDBFE; }
 
 .material-symbols-outlined {
     font-family: "Material Symbols Outlined";

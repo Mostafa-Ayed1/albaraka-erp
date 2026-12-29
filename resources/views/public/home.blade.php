@@ -41,7 +41,7 @@
                 <span class="font-label text-label-sm">مركز البركة الطبي — خدمات متكاملة في القاهرة والجيزة</span>
             </span>
 
-            <h1 class="font-headline text-headline-lg text-on-surface leading-snug">
+            <h1 class="font-headline text-headline-lg text-primary leading-snug">
                 رعاية طبية متكاملة لك ولعائلتك في المركز أو في منزلك بالقاهرة والجيزة
             </h1>
 
@@ -104,7 +104,7 @@
     <section id="about" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
         <div class="flex flex-col gap-gutter-md">
             <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">عن مركز البركة الطبي</span>
-            <h2 class="font-headline text-headline-md text-on-surface">خبرة طبية متكاملة لخدمة أهالينا في القاهرة والجيزة</h2>
+            <h2 class="font-headline text-headline-md text-primary">خبرة طبية متكاملة لخدمة أهالينا في القاهرة والجيزة</h2>
             <p class="font-body text-body-md text-on-surface-subtle">
                 يجمع المركز بين نخبة الاستشاريين ومعمل تحاليل متكامل ونظام حجز إلكتروني برقم الدور يضمن لك أقل وقت انتظار ودقة متابعة تاريخك المرضي.
             </p>
@@ -135,7 +135,6 @@
             </div>
             @php
                 $gallery = [
-                    ['file' => 'WhatsApp Image 2026-12-07 at 1.20.02 PM (1).jpeg', 'caption' => 'مكتب الاستقبال الرئيسي'],
                     ['file' => 'WhatsApp Image 2026-12-07 at 1.20.02 PM (2).jpeg', 'caption' => 'صالة الاستقبال والعيادات'],
                     ['file' => 'WhatsApp Image 2026-12-07 at 1.56.55 PM.jpeg', 'caption' => 'صالة انتظار المرضى'],
                     ['file' => 'WhatsApp Image 2026-12-07 at 1.20.01 PM (3).jpeg', 'caption' => 'غرف الكشف والطوارئ المجهزة'],
@@ -146,7 +145,7 @@
                     ['file' => 'WhatsApp Image 2026-12-07 at 1.20.01 PM (2).jpeg', 'caption' => 'تجهيزات غرف الكشف الطبي'],
                 ];
             @endphp
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
                 @foreach($gallery as $photo)
                     <figure class="rounded-lg overflow-hidden border border-outline bg-surface-subtle">
                         <img src="{{ asset('storage/clinic/' . $photo['file']) }}" alt="{{ $photo['caption'] }}" class="w-full aspect-[4/3] object-cover object-center" loading="lazy">
@@ -161,7 +160,7 @@
     <section id="specialties" class="flex flex-col gap-gutter-lg">
         <div class="flex flex-col gap-gutter-sm">
             <div>
-                <h2 class="font-headline text-headline-md text-on-surface">الخدمات الرئيسية</h2>
+                <h2 class="font-headline text-headline-md text-primary">الخدمات الرئيسية</h2>
                 <p class="font-body text-body-sm text-on-surface-muted">خدمات طبية وتشخيصية متكاملة على مدار اليوم</p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
@@ -200,7 +199,7 @@
                         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">home_health</span>
                         <span>متوفر في القاهرة والجيزة</span>
                     </span>
-                    <h2 class="font-headline text-headline-md text-on-surface">الكشف المنزلي والخدمات الطبية المنزلية</h2>
+                    <h2 class="font-headline text-headline-md text-primary">الكشف المنزلي والخدمات الطبية المنزلية</h2>
                     <p class="font-body text-body-sm text-on-surface-muted mt-1">
                         نصل إليك أينما كنت في القاهرة والجيزة — كشف منزلي وجميع الخدمات الطبية والتمريضية والتشخيصية داخل منزلك
                     </p>
@@ -250,7 +249,7 @@
             <div class="flex flex-col gap-gutter-md">
                 <div class="flex flex-wrap items-end justify-between gap-2">
                     <div>
-                        <h2 class="font-headline text-headline-md text-on-surface">العيادات والتخصصات ({{ $specialties->count() }} قسماً)</h2>
+                        <h2 class="font-headline text-headline-md text-primary">العيادات والتخصصات ({{ $specialties->count() }} قسماً)</h2>
                         <p class="font-body text-body-sm text-on-surface-muted">اضغط على أي تخصص لاستعراض الأطباء وحجز موعد</p>
                     </div>
                     <a href="#doctors" class="font-label text-label-md text-primary hover:underline">عرض كل الأطباء</a>
@@ -286,7 +285,7 @@
         <section id="doctors" x-data="{ spec: 'all' }" class="flex flex-col gap-gutter-md">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="shrink-0">
-                    <h2 class="font-headline text-headline-md text-on-surface">نخبة الأطباء والاستشاريين</h2>
+                    <h2 class="font-headline text-headline-md text-primary">نخبة الأطباء والاستشاريين</h2>
                     <p class="font-body text-body-sm text-on-surface-muted">أسعار كشف محددة مسبقاً وحجز فوري برقم الدور</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -362,7 +361,7 @@
             class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="font-headline text-headline-md text-on-surface">التحاليل والباقات الطبية</h2>
+                    <h2 class="font-headline text-headline-md text-primary">التحاليل والباقات الطبية</h2>
                     <p class="font-body text-body-sm text-on-surface-muted">باقات فحص شاملة وتحاليل طبية دقيقة مع إمكانية السحب المنزلي</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -417,7 +416,7 @@
     @if($newsPosts->isNotEmpty())
         <section id="news" class="flex flex-col gap-gutter-md">
             <div>
-                <h2 class="font-headline text-headline-md text-on-surface">أخبار المركز والتوعية الطبية</h2>
+                <h2 class="font-headline text-headline-md text-primary">أخبار المركز والتوعية الطبية</h2>
                 <p class="font-body text-body-sm text-on-surface-muted">أحدث الإعلانات والنصائح الطبية لمرضانا</p>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
@@ -481,7 +480,7 @@
                         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_month</span>
                         <span>اليوم: {{ $weekdayLabels[$todayWeekday] ?? '' }}</span>
                     </span>
-                    <h2 class="font-headline text-headline-md text-on-surface">{{ $dailyScheduleTitle }}</h2>
+                    <h2 class="font-headline text-headline-md text-primary">{{ $dailyScheduleTitle }}</h2>
                     @if(filled($dailyScheduleSubtitle))
                         <p class="font-body text-body-sm text-on-surface-muted mt-1">{{ $dailyScheduleSubtitle }}</p>
                     @endif
@@ -599,7 +598,7 @@
     <section id="booking" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-start">
         <div class="lg:col-span-5 flex flex-col gap-3">
             <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">حجز فوري أونلاين</span>
-            <h2 class="font-headline text-headline-md text-on-surface">احجز دورك في العيادة أو اطلب خدمة منزلية</h2>
+            <h2 class="font-headline text-headline-md text-primary">احجز دورك في العيادة أو اطلب خدمة منزلية</h2>
             <p class="font-body text-body-sm text-on-surface-subtle">
                 بمجرد إرسال الطلب، يظهر لك مباشرة <strong>رقم الدور</strong> و<strong>كود الحجز</strong> لتتوجه لدفع الرسوم بالمركز أو التحويل الإلكتروني.
             </p>
@@ -640,7 +639,7 @@
         <div class="lg:col-span-5 flex flex-col justify-between gap-4">
             <div class="flex flex-col gap-2">
                 <span class="self-start px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">موقع الفرع ومواعيد العمل</span>
-                <h2 class="font-headline text-headline-md text-on-surface">زورونا في مركز البركة الطبي — القاهرة والجيزة</h2>
+                <h2 class="font-headline text-headline-md text-primary">زورونا في مركز البركة الطبي — القاهرة والجيزة</h2>
                 <p class="font-body text-body-sm text-on-surface-subtle">
                     {{ filled($settings['address'] ?? '') ? $settings['address'] : 'مركز البركة الطبي — القاهرة والجيزة (عيادات متخصصة وخدمات طبية منزلية).' }}
                 </p>
@@ -711,7 +710,7 @@
                     <text x="115" y="135" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">محور القاهرة الرئيسي</text>
                     <text x="520" y="135" text-anchor="middle" fill="#475569" font-size="12" font-weight="600" font-family="Tajawal, Noto Sans Arabic, sans-serif">اتجاه الجيزة</text>
                     <rect x="456" y="42" width="136" height="36" rx="6" fill="#CFE2FF" stroke="#0A3D8F" stroke-width="1.5"></rect>
-                    <text x="524" y="64" text-anchor="middle" fill="#051E47" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة الطبي</text>
+                    <text x="524" y="64" text-anchor="middle" fill="#0A3D8F" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة الطبي</text>
                     <circle cx="313" cy="96" r="24" fill="#0A3D8F" opacity="0.16"></circle>
                     <path d="M313 44 C298 44 287 55 287 70 C287 89 313 114 313 114 C313 114 339 89 339 70 C339 55 328 44 313 44 Z" fill="#0A3D8F"></path>
                     <circle cx="313" cy="69" r="9" fill="#FFFFFF"></circle>
