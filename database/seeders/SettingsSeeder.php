@@ -24,6 +24,9 @@ class SettingsSeeder extends Seeder
             'booking_max_days_ahead' => '30',
             'booking_lead_minutes' => '60',
             'max_active_pending_per_phone' => '2',
+            'public_schedule_visible' => '1',
+            'public_schedule_title' => 'جدول مواعيد الأطباء اليومي',
+            'public_schedule_subtitle' => 'اختر اليوم لمعرفة مواعيد تواجد الأطباء المتاحة والحجز المباشر برقم الدور',
         ];
 
         foreach ($defaults as $key => $value) {

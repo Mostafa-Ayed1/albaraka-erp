@@ -27,6 +27,10 @@ class Setting extends Model
         'booking_max_days_ahead',
         'booking_lead_minutes',
         'max_active_pending_per_phone',
+        'public_schedule_visible',
+        'public_schedule_title',
+        'public_schedule_subtitle',
+        'public_doctor_schedule_items',
     ];
 
     public static function getValue(string $key, mixed $default = null): mixed

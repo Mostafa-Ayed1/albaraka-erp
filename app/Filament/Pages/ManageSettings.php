@@ -2,16 +2,23 @@
 
 namespace App\Filament\Pages;
 
+use App\Models\Doctor;
 use App\Models\Setting;
 use App\Support\Money;
+use App\Support\PublicDoctorSchedule;
+use App\Support\SlotFormatter;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -56,6 +63,10 @@ class ManageSettings extends Page implements HasSchemas
             'booking_max_days_ahead' => Setting::getInt('booking_max_days_ahead', 30),
             'booking_lead_minutes' => Setting::getInt('booking_lead_minutes', 60),
             'max_active_pending_per_phone' => Setting::getInt('max_active_pending_per_phone', 2),
+            'public_schedule_visible' => Setting::getBool('public_schedule_visible', true),
+            'public_schedule_title' => Setting::getValue('public_schedule_title', PublicDoctorSchedule::DEFAULT_TITLE),
+            'public_schedule_subtitle' => Setting::getValue('public_schedule_subtitle', PublicDoctorSchedule::DEFAULT_SUBTITLE),
+            'public_doctor_schedule_items' => PublicDoctorSchedule::configuredItemsForSettings(),
         ]);
     }
 
@@ -139,6 +150,100 @@ class ManageSettings extends Page implements HasSchemas
                             ->maxValue(20)
                             ->required(),
                     ]),
+
+                Section::make('الجدول اليومي للأطباء (صفحة الحجز بالموقع)')
+                    ->description('تحكم في إظهار وترتيب وأيام وساعات تواجد كل طبيب في جدول الأطباء اليومي بصفحة الحجز العامة.')
+                    ->headerActions([
+                        Action::make('importDoctorsSchedule')
+                            ->label('استيراد من الأطباء الحاليين')
+                            ->color('gray')
+                            ->size('sm')
+                            ->action(function (Set $set): void {
+                                $set('public_doctor_schedule_items', PublicDoctorSchedule::defaultItemsFromDoctors());
+                                Notification::make()
+                                    ->title('تم تحميل جدول الأطباء — اضغط حفظ الإعدادات لاعتماده في الموقع')
+                                    ->info()
+                                    ->send();
+                            }),
+                    ])
+                    ->columns(2)
+                    ->schema([
+                        Toggle::make('public_schedule_visible')
+                            ->label('إظهار جدول الأطباء اليومي في صفحة الحجز')
+                            ->default(true)
+                            ->columnSpanFull(),
+                        TextInput::make('public_schedule_title')
+                            ->label('عنوان جدول الأطباء بالموقع')
+                            ->default(PublicDoctorSchedule::DEFAULT_TITLE)
+                            ->maxLength(160),
+                        TextInput::make('public_schedule_subtitle')
+                            ->label('وصف توضيحي أسفل العنوان')
+                            ->default(PublicDoctorSchedule::DEFAULT_SUBTITLE)
+                            ->maxLength(255),
+                        Repeater::make('public_doctor_schedule_items')
+                            ->label('صفوف جدول الأطباء بالموقع')
+                            ->columnSpanFull()
+                            ->columns(4)
+                            ->collapsible()
+                            ->collapsed()
+                            ->reorderableWithButtons()
+                            ->cloneable()
+                            ->addActionLabel('إضافة طبيب / موعد للجدول')
+                            ->itemLabel(function (array $state): string {
+                                $docId = (int) ($state['doctor_id'] ?? 0);
+                                $doc = $docId > 0 ? Doctor::query()->with('specialty')->find($docId) : null;
+                                $name = $doc ? "{$doc->name} ({$doc->specialty?->name})" : 'طبيب غير محدد';
+                                $time = PublicDoctorSchedule::formatTimeRange(
+                                    (string) ($state['start_time'] ?? '09:00'),
+                                    (string) ($state['end_time'] ?? '23:00'),
+                                );
+                                $days = collect($state['weekdays'] ?? [])->map(fn ($w): int => (int) $w)->sort()->values()->all();
+                                $daysText = $days !== [] ? PublicDoctorSchedule::formatWeekdaysLabel($days) : 'بدون أيام';
+                                $activeBadge = (array_key_exists('is_active', $state) && ! $state['is_active']) ? ' [مخفي]' : '';
+
+                                return "{$name} — {$time} ({$daysText}){$activeBadge}";
+                            })
+                            ->schema([
+                                Select::make('doctor_id')
+                                    ->label('الطبيب')
+                                    ->options(fn (): array => self::publicScheduleDoctorOptions())
+                                    ->searchable()
+                                    ->required()
+                                    ->columnSpan(2),
+                                Select::make('start_time')
+                                    ->label('من الساعة')
+                                    ->options(fn (Get $get): array => SlotFormatter::scheduleTimeOptions(30, is_string($get('start_time')) ? $get('start_time') : null))
+                                    ->default('09:00')
+                                    ->searchable()
+                                    ->required(),
+                                Select::make('end_time')
+                                    ->label('إلى الساعة')
+                                    ->options(fn (Get $get): array => SlotFormatter::scheduleTimeOptions(30, is_string($get('end_time')) ? $get('end_time') : null))
+                                    ->default('23:00')
+                                    ->searchable()
+                                    ->required(),
+                                TextInput::make('note')
+                                    ->label('ملاحظة (اختياري)')
+                                    ->placeholder('مثال: فترة مسائية / بأسبقية الحضور')
+                                    ->maxLength(100)
+                                    ->columnSpan(3),
+                                Toggle::make('is_active')
+                                    ->label('ظاهر بالموقع')
+                                    ->default(true)
+                                    ->inline(false),
+                                CheckboxList::make('weekdays')
+                                    ->label('أيام التواجد')
+                                    ->options(PublicDoctorSchedule::weekdayOptions())
+                                    ->columns(['default' => 2, 'sm' => 4, 'lg' => 7])
+                                    ->bulkToggleable()
+                                    ->selectAllAction(fn (Action $action) => $action->label('تحديد الكل'))
+                                    ->deselectAllAction(fn (Action $action) => $action->label('إلغاء الكل'))
+                                    ->default(range(0, 6))
+                                    ->required()
+                                    ->minItems(1)
+                                    ->columnSpanFull(),
+                            ]),
+                    ]),
             ]);
     }
 
@@ -169,6 +274,14 @@ class ManageSettings extends Page implements HasSchemas
         Setting::setValue('booking_max_days_ahead', (int) ($state['booking_max_days_ahead'] ?? 30));
         Setting::setValue('booking_lead_minutes', (int) ($state['booking_lead_minutes'] ?? 60));
         Setting::setValue('max_active_pending_per_phone', (int) ($state['max_active_pending_per_phone'] ?? 2));
+        Setting::setValue('public_schedule_visible', ! empty($state['public_schedule_visible']) ? '1' : '0');
+        Setting::setValue('public_schedule_title', filled($state['public_schedule_title'] ?? null) ? trim((string) $state['public_schedule_title']) : PublicDoctorSchedule::DEFAULT_TITLE);
+        Setting::setValue('public_schedule_subtitle', filled($state['public_schedule_subtitle'] ?? null) ? trim((string) $state['public_schedule_subtitle']) : PublicDoctorSchedule::DEFAULT_SUBTITLE);
+
+        $normalizedSchedule = PublicDoctorSchedule::normalizeItems(
+            is_array($state['public_doctor_schedule_items'] ?? null) ? $state['public_doctor_schedule_items'] : [],
+        );
+        Setting::setValue('public_doctor_schedule_items', json_encode($normalizedSchedule, JSON_UNESCAPED_UNICODE));
 
         activity()
             ->causedBy(auth()->user())
@@ -179,5 +292,22 @@ class ManageSettings extends Page implements HasSchemas
             ->title('تم حفظ الإعدادات بنجاح')
             ->success()
             ->send();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected static function publicScheduleDoctorOptions(): array
+    {
+        return Doctor::query()
+            ->with('specialty')
+            ->where('is_available', true)
+            ->whereHas('specialty', fn ($q) => $q->publicVisible())
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (Doctor $doctor): array => [
+                $doctor->id => "{$doctor->name} — {$doctor->specialty?->name}",
+            ])
+            ->all();
     }
 }

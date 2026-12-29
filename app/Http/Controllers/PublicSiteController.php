@@ -8,6 +8,9 @@ use App\Models\Service;
 use App\Models\Setting;
 use App\Models\Specialty;
 use App\Services\SlotService;
+use App\Support\PublicDoctorSchedule;
+use App\Support\SlotFormatter;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -45,12 +48,29 @@ class PublicSiteController extends Controller
             ->limit(6)
             ->get();
 
+        $dailyScheduleVisible = Setting::getBool('public_schedule_visible', true);
+        $dailyScheduleTitle = filled($settings['public_schedule_title'] ?? '')
+            ? (string) $settings['public_schedule_title']
+            : PublicDoctorSchedule::DEFAULT_TITLE;
+        $dailyScheduleSubtitle = filled($settings['public_schedule_subtitle'] ?? '')
+            ? (string) $settings['public_schedule_subtitle']
+            : PublicDoctorSchedule::DEFAULT_SUBTITLE;
+        $dailyScheduleRows = PublicDoctorSchedule::resolvedRowsForPublic();
+        $todayWeekday = SlotFormatter::carbonDayToWeekday(Carbon::now('Africa/Cairo')->dayOfWeek);
+        $weekdayLabels = PublicDoctorSchedule::weekdayOptions();
+
         return view('public.home', compact(
             'settings',
             'specialties',
             'doctors',
             'services',
             'newsPosts',
+            'dailyScheduleVisible',
+            'dailyScheduleTitle',
+            'dailyScheduleSubtitle',
+            'dailyScheduleRows',
+            'todayWeekday',
+            'weekdayLabels',
         ));
     }
 

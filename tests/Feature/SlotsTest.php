@@ -352,3 +352,51 @@ test('specialty commission accepts decimal percentages like 47.5 and calculates 
         ->assertSee('47.50%')
         ->assertSee('95.00');
 });
+
+test('doctor schedules support overnight end times like 20:00 to 00:00 midnight next day in form and SlotService', function (): void {
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    $spec = Specialty::query()->create([
+        'name' => 'طوارئ ليلي',
+        'slug' => 'spec-night-' . uniqid(),
+        'is_active' => true,
+    ]);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Doctors\Pages\CreateDoctor::class)
+        ->fillForm([
+            'specialty_id' => $spec->id,
+            'name' => 'د. شيفت مسائي',
+            'is_available' => true,
+            'schedules' => [
+                [
+                    'weekday' => SlotFormatter::carbonDayToWeekday(Carbon::now('Africa/Cairo')->addDay()->dayOfWeek),
+                    'start_time' => '20:00',
+                    'end_time' => '00:00',
+                    'slot_minutes' => 30,
+                ],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $doctor = Doctor::query()->where('name', 'د. شيفت مسائي')->firstOrFail();
+    $tomorrow = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+
+    $slots = app(SlotService::class)->availableSlots($doctor, $tomorrow);
+    expect($slots->pluck('value')->all())
+        ->toBe(['20:00', '20:30', '21:00', '21:30', '22:00', '22:30', '23:00', '23:30']);
+
+    $afterDay = Carbon::now('Africa/Cairo')->addDays(2);
+    $doctor->schedules()->create([
+        'weekday' => SlotFormatter::carbonDayToWeekday($afterDay->dayOfWeek),
+        'start_time' => '22:00',
+        'end_time' => '01:00',
+        'slot_minutes' => 60,
+    ]);
+
+    $overnightSlots = app(SlotService::class)->availableSlots($doctor, $afterDay->toDateString());
+    expect($overnightSlots->pluck('value')->all())
+        ->toBe(['22:00', '23:00', '00:00']);
+});

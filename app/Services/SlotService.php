@@ -77,6 +77,10 @@ class SlotService
             $cursor = Carbon::createFromFormat('Y-m-d H:i', "{$dateString} {$schedule->start_time}", self::TIMEZONE);
             $end = Carbon::createFromFormat('Y-m-d H:i', "{$dateString} {$schedule->end_time}", self::TIMEZONE);
 
+            if ($end->lte($cursor)) {
+                $end->addDay();
+            }
+
             while ($cursor->copy()->addMinutes($slotMinutes)->lte($end)) {
                 $value = $cursor->format('H:i');
 
@@ -86,6 +90,7 @@ class SlotService
                             'value' => $value,
                             'label' => SlotFormatter::toArabic12h($value),
                             'taken' => $takenSlots->has($value),
+                            'sort_at' => $cursor->getTimestamp(),
                         ]);
                         $seen[$value] = true;
                     }
@@ -95,6 +100,13 @@ class SlotService
             }
         }
 
-        return $slots->sortBy('value')->values();
+        return $slots
+            ->sortBy('sort_at')
+            ->map(fn (array $row): array => [
+                'value' => $row['value'],
+                'label' => $row['label'],
+                'taken' => $row['taken'],
+            ])
+            ->values();
     }
 }

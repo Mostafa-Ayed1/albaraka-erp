@@ -443,6 +443,154 @@
         </section>
     @endif
 
+    {{-- 8.5 DAILY DOCTORS SCHEDULE --}}
+    @if($dailyScheduleVisible && $dailyScheduleRows->isNotEmpty())
+        @php
+            $scheduleSpecialties = $dailyScheduleRows
+                ->map(fn (array $row): array => ['id' => $row['specialty_id'], 'name' => $row['specialty_name']])
+                ->unique('id')
+                ->values();
+            $scheduleJsRows = $dailyScheduleRows->map(fn (array $row): array => [
+                'id' => $row['doctor_id'],
+                'spec' => $row['specialty_id'],
+                'days' => $row['weekdays'],
+            ])->values();
+        @endphp
+        <section id="daily-schedule"
+            x-data='{
+                day: @json((string) $todayWeekday),
+                spec: "all",
+                rows: @json($scheduleJsRows),
+                matches(specId, days) {
+                    const specOk = this.spec === "all" || String(specId) === String(this.spec);
+                    const dayOk = this.day === "all" || days.includes(Number(this.day));
+                    return specOk && dayOk;
+                },
+                hasAnyVisible() {
+                    return this.rows.some((r) => this.matches(r.spec, r.days));
+                }
+            }'
+            class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm mb-2">
+                        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_month</span>
+                        <span>اليوم: {{ $weekdayLabels[$todayWeekday] ?? '' }}</span>
+                    </span>
+                    <h2 class="font-headline text-headline-md text-on-surface">{{ $dailyScheduleTitle }}</h2>
+                    @if(filled($dailyScheduleSubtitle))
+                        <p class="font-body text-body-sm text-on-surface-muted mt-1">{{ $dailyScheduleSubtitle }}</p>
+                    @endif
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <label class="flex items-center gap-2 text-sm font-bold text-on-surface">
+                        <span>التخصص:</span>
+                        <select x-model="spec" class="px-3 py-2 rounded-md bg-surface-subtle border border-outline text-on-surface text-sm font-bold focus:border-primary outline-none">
+                            <option value="all">كل التخصصات</option>
+                            @foreach($scheduleSpecialties as $specItem)
+                                <option value="{{ $specItem['id'] }}">{{ $specItem['name'] }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
+            </div>
+
+            <div class="flex flex-nowrap sm:flex-wrap overflow-x-auto pb-1 sm:pb-0 gap-2">
+                @foreach($weekdayLabels as $dayKey => $dayLabel)
+                    <button type="button" @click="day = '{{ $dayKey }}'"
+                        :class="day === '{{ $dayKey }}' ? 'bg-primary text-on-primary border-primary' : 'bg-surface-subtle text-on-surface border-outline hover:border-primary'"
+                        class="shrink-0 px-3.5 py-2 rounded-full border font-label text-label-md transition-colors">
+                        {{ $dayLabel }}@if((int) $dayKey === (int) $todayWeekday) (اليوم)@endif
+                    </button>
+                @endforeach
+                <button type="button" @click="day = 'all'"
+                    :class="day === 'all' ? 'bg-primary text-on-primary border-primary' : 'bg-surface-subtle text-on-surface border-outline hover:border-primary'"
+                    class="shrink-0 px-3.5 py-2 rounded-full border font-label text-label-md transition-colors">
+                    كل الأسبوع
+                </button>
+            </div>
+
+            {{-- Desktop Table --}}
+            <div class="hidden md:block overflow-x-auto rounded-lg border border-outline">
+                <table class="w-full text-right border-collapse">
+                    <thead class="bg-surface-subtle border-b border-outline text-on-surface text-sm font-extrabold">
+                        <tr>
+                            <th class="py-3 px-4">الطبيب</th>
+                            <th class="py-3 px-4">التخصص</th>
+                            <th class="py-3 px-4">سعر الكشف</th>
+                            <th class="py-3 px-4">مواعيد التواجد</th>
+                            <th class="py-3 px-4">الأيام</th>
+                            <th class="py-3 px-4 text-center">الحجز</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-outline text-base">
+                        @foreach($dailyScheduleRows as $row)
+                            <tr x-show="matches({{ $row['specialty_id'] }}, {{ json_encode($row['weekdays']) }})" class="hover:bg-surface-subtle/60 transition-colors">
+                                <td class="py-3.5 px-4">
+                                    <a href="{{ route('doctors.show', $row['doctor']) }}" class="font-bold text-on-surface hover:text-primary">{{ $row['doctor']->name }}</a>
+                                    @if(filled($row['doctor']->title))
+                                        <div class="text-xs font-semibold text-on-surface-muted mt-0.5">{{ $row['doctor']->title }}</div>
+                                    @endif
+                                </td>
+                                <td class="py-3.5 px-4">
+                                    <span class="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-bold">{{ $row['specialty_name'] }}</span>
+                                </td>
+                                <td class="py-3.5 px-4 font-bold text-primary tabular-nums">{{ $row['fee_label'] }}</td>
+                                <td class="py-3.5 px-4 font-bold text-on-surface tabular-nums">
+                                    <div>{{ $row['time_label'] }}</div>
+                                    @if(filled($row['note']))
+                                        <span class="inline-block mt-1 px-2 py-0.5 rounded bg-warning-container text-on-warning-container text-xs font-bold">{{ $row['note'] }}</span>
+                                    @endif
+                                </td>
+                                <td class="py-3.5 px-4 text-sm font-semibold text-on-surface-subtle">
+                                    <span>{{ $row['weekdays_label'] }}</span>
+                                    @if(in_array($todayWeekday, $row['weekdays'], true))
+                                        <span class="inline-block mr-1 px-2 py-0.5 rounded-full bg-success-container text-on-success-container text-xs font-bold">متاح اليوم</span>
+                                    @endif
+                                </td>
+                                <td class="py-3.5 px-4 text-center">
+                                    <a href="#booking"
+                                        onclick="Livewire.dispatch('select-doctor', { doctorId: {{ $row['doctor_id'] }} })"
+                                        class="inline-flex items-center gap-1 px-4 py-2 rounded-md bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold transition-colors whitespace-nowrap">
+                                        احجز الآن
+                                    </a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Mobile Cards --}}
+            <div class="md:hidden grid grid-cols-1 gap-3">
+                @foreach($dailyScheduleRows as $row)
+                    <div x-show="matches({{ $row['specialty_id'] }}, {{ json_encode($row['weekdays']) }})" class="p-4 rounded-lg bg-surface-subtle border border-outline flex flex-col gap-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <a href="{{ route('doctors.show', $row['doctor']) }}" class="font-title text-base font-extrabold text-on-surface hover:text-primary">{{ $row['doctor']->name }}</a>
+                                <div class="text-xs font-bold text-primary mt-0.5">{{ $row['specialty_name'] }} • {{ $row['fee_label'] }}</div>
+                            </div>
+                            @if(in_array($todayWeekday, $row['weekdays'], true))
+                                <span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container text-xs font-bold shrink-0">متاح اليوم</span>
+                            @endif
+                        </div>
+                        <div class="text-sm font-bold text-on-surface tabular-nums">{{ $row['time_label'] }}</div>
+                        <div class="text-xs font-semibold text-on-surface-subtle">{{ $row['weekdays_label'] }}@if(filled($row['note'])) — {{ $row['note'] }}@endif</div>
+                        <a href="#booking"
+                            onclick="Livewire.dispatch('select-doctor', { doctorId: {{ $row['doctor_id'] }} })"
+                            class="mt-1 text-center px-4 py-2.5 rounded-md bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold transition-colors">
+                            احجز الآن
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+
+            <div x-show="!hasAnyVisible()" class="p-6 text-center rounded-lg bg-surface-subtle border border-outline text-sm font-bold text-on-surface-muted">
+                لا توجد مواعيد أطباء مسجلة لهذا اليوم والتخصص — اختر يوماً آخر أو عرض كل الأسبوع.
+            </div>
+        </section>
+    @endif
+
     {{-- 9. INTERACTIVE BOOKING SECTION --}}
     <section id="booking" class="bg-surface-card rounded-xl border border-outline p-4 sm:p-gutter-xl shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-gutter-xl items-start">
         <div class="lg:col-span-5 flex flex-col gap-3">

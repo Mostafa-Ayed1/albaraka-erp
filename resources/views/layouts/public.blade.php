@@ -60,6 +60,7 @@
                 <a href="{{ route('home') }}#about" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">عن المركز</a>
                 <a href="{{ route('home') }}#specialties" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">التخصصات</a>
                 <a href="{{ route('home') }}#doctors" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">الأطباء</a>
+                <a href="{{ route('home') }}#daily-schedule" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">جدول الأطباء</a>
                 <a href="{{ route('home') }}#labs" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">التحاليل والباقات</a>
                 <a href="{{ route('home') }}#contact" class="px-4 py-2.5 rounded-md text-on-surface-subtle hover:bg-surface-subtle">تواصل معنا</a>
             </nav>
@@ -83,6 +84,7 @@
             <a href="{{ route('home') }}#about" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">عن المركز</a>
             <a href="{{ route('home') }}#specialties" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">التخصصات</a>
             <a href="{{ route('home') }}#doctors" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">الأطباء</a>
+            <a href="{{ route('home') }}#daily-schedule" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">جدول الأطباء</a>
             <a href="{{ route('home') }}#labs" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">التحاليل والباقات</a>
             <a href="{{ route('home') }}#contact" class="px-3 py-2 rounded-md text-on-surface hover:bg-surface-subtle">تواصل معنا</a>
         </div>

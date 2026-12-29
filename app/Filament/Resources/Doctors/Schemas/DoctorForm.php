@@ -175,9 +175,9 @@ class DoctorForm
                                                 return;
                                             }
 
-                                            if ($end <= $start) {
+                                            if ($end === $start) {
                                                 Notification::make()
-                                                    ->title('وقت النهاية يجب أن يكون بعد وقت البداية')
+                                                    ->title('وقت النهاية يجب أن يختلف عن وقت البداية')
                                                     ->danger()
                                                     ->send();
 
@@ -251,8 +251,8 @@ class DoctorForm
                                     ->rules([
                                         fn (Get $get): \Closure => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
                                             $start = $get('start_time');
-                                            if (is_string($start) && is_string($value) && $value <= $start) {
-                                                $fail('وقت النهاية يجب أن يكون بعد وقت البداية.');
+                                            if (is_string($start) && is_string($value) && $value === $start) {
+                                                $fail('وقت النهاية يجب أن يختلف عن وقت البداية.');
                                             }
                                         },
                                     ])

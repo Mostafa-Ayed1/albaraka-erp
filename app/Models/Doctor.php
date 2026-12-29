@@ -92,7 +92,9 @@ class Doctor extends Model
             ->implode('، ');
 
         $first = $schedules->sortBy('start_time')->first();
-        $last = $schedules->sortByDesc('end_time')->first();
+        $last = $schedules
+            ->sortByDesc(fn ($s): string => ($s->end_time <= $s->start_time ? '1' : '0') . $s->end_time)
+            ->first();
 
         $from = SlotFormatter::toArabicHourShort($first->start_time);
         $to = SlotFormatter::toArabicHourShort($last->end_time);

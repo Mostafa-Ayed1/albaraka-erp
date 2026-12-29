@@ -625,3 +625,79 @@ test('SyncSpecialtyOnlineFeesSeeder populates online specialty consultation fees
         ->and($dentistry->fresh()->consultation_fee_piasters)->toBe(7000)
         ->and($dermatology->fresh()->consultation_fee_piasters)->toBe(22000);
 });
+
+test('daily doctors schedule appears on public booking page and is controlled from ManageSettings', function (): void {
+    $spec = Specialty::create([
+        'name' => 'باطنة تجريبي',
+        'slug' => 'spec-sched-' . uniqid(),
+        'consultation_fee_piasters' => 20000,
+        'is_active' => true,
+    ]);
+    $doctorA = Doctor::create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. حسن الشاذلي',
+        'slug' => 'dr-hassan-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+    $doctorB = Doctor::create([
+        'specialty_id' => $spec->id,
+        'name' => 'د. منال فؤاد',
+        'slug' => 'dr-manal-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+
+    // Default fallback populates schedule on public booking page automatically
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('جدول مواعيد الأطباء اليومي')
+        ->assertSee('د. حسن الشاذلي')
+        ->assertSee('د. منال فؤاد');
+
+    \Spatie\Permission\Models\Permission::findOrCreate('settings.manage');
+    $owner = \App\Models\User::factory()->create();
+    $owner->givePermissionTo('settings.manage');
+    $this->actingAs($owner);
+
+    \Livewire\Livewire::test(\App\Filament\Pages\ManageSettings::class)
+        ->set('data.public_schedule_visible', true)
+        ->set('data.public_schedule_title', 'جدول عيادات البركة اليومي')
+        ->set('data.public_schedule_subtitle', 'مواعيد الأطباء المحدثة')
+        ->set('data.public_doctor_schedule_items', [
+            [
+                'doctor_id' => $doctorA->id,
+                'weekdays' => [0, 2, 4],
+                'start_time' => '18:00',
+                'end_time' => '21:00',
+                'note' => 'عيادة مسائية',
+                'is_active' => true,
+            ],
+            [
+                'doctor_id' => $doctorB->id,
+                'weekdays' => [1, 3],
+                'start_time' => '10:00',
+                'end_time' => '14:00',
+                'note' => '',
+                'is_active' => false,
+            ],
+        ])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $responseHtml = $this->get('/')->assertOk()->getContent();
+    expect($responseHtml)->toContain('جدول عيادات البركة اليومي')
+        ->and($responseHtml)->toContain('مواعيد الأطباء المحدثة')
+        ->and($responseHtml)->toContain('06:00 م – 09:00 م')
+        ->and($responseHtml)->toContain('عيادة مسائية')
+        ->and($responseHtml)->not->toContain('10:00 ص – 02:00 م');
+
+    \Livewire\Livewire::test(\App\Filament\Pages\ManageSettings::class)
+        ->set('data.public_schedule_visible', false)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $this->get('/')
+        ->assertOk()
+        ->assertDontSee('جدول عيادات البركة اليومي');
+});
