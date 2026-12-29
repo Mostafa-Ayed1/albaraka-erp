@@ -710,12 +710,12 @@
                     <line x1="0" y1="130" x2="640" y2="130" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="10 8"></line>
                     <text x="115" y="135" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">محور القاهرة الرئيسي</text>
                     <text x="520" y="135" text-anchor="middle" fill="#475569" font-size="12" font-weight="600" font-family="Tajawal, Noto Sans Arabic, sans-serif">اتجاه الجيزة</text>
-                    <rect x="456" y="42" width="136" height="36" rx="6" fill="#CCFBF1" stroke="#0E7C7B" stroke-width="1.5"></rect>
-                    <text x="524" y="64" text-anchor="middle" fill="#0B2545" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة الطبي</text>
-                    <circle cx="313" cy="96" r="24" fill="#0E7C7B" opacity="0.16"></circle>
-                    <path d="M313 44 C298 44 287 55 287 70 C287 89 313 114 313 114 C313 114 339 89 339 70 C339 55 328 44 313 44 Z" fill="#0E7C7B"></path>
+                    <rect x="456" y="42" width="136" height="36" rx="6" fill="#DBEAFE" stroke="#0B5ED7" stroke-width="1.5"></rect>
+                    <text x="524" y="64" text-anchor="middle" fill="#072A5E" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة الطبي</text>
+                    <circle cx="313" cy="96" r="24" fill="#0B5ED7" opacity="0.16"></circle>
+                    <path d="M313 44 C298 44 287 55 287 70 C287 89 313 114 313 114 C313 114 339 89 339 70 C339 55 328 44 313 44 Z" fill="#0B5ED7"></path>
                     <circle cx="313" cy="69" r="9" fill="#FFFFFF"></circle>
-                    <rect x="210" y="176" width="206" height="38" rx="8" fill="#0B2545"></rect>
+                    <rect x="210" y="176" width="206" height="38" rx="8" fill="#072A5E"></rect>
                     <text x="313" y="199" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700" font-family="Tajawal, Noto Sans Arabic, sans-serif">مركز البركة — القاهرة والجيزة</text>
                 </svg>
             </a>

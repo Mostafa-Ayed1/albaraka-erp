@@ -15,15 +15,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-    --color-primary: #0E7C7B;
+    --color-primary: #0B5ED7;
     --color-on-primary: #FFFFFF;
-    --color-primary-hover: #0A5E5D;
-    --color-secondary: #0B2545;
+    --color-primary-hover: #084298;
+    --color-secondary: #072A5E;
     --color-on-secondary: #FFFFFF;
-    --color-secondary-deep: #07172C;
+    --color-secondary-deep: #041B3E;
     --color-on-secondary-deep: #E2E8F0;
-    --color-tertiary: #14B8A6;
-    --color-on-tertiary: #07172C;
+    --color-tertiary: #2563EB;
+    --color-on-tertiary: #FFFFFF;
 
     --color-surface: rgb(var(--c-surface));
     --color-on-surface: rgb(var(--c-on-surface));
@@ -112,17 +112,17 @@ html {
 
 :root {
     color-scheme: light;
-    --c-surface: 241 245 249;
-    --c-on-surface: 11 37 69;
+    --c-surface: 248 250 255;
+    --c-on-surface: 7 42 94;
     --c-surface-card: 255 255 255;
-    --c-on-surface-card: 11 37 69;
-    --c-surface-subtle: 244 247 250;
+    --c-on-surface-card: 7 42 94;
+    --c-surface-subtle: 241 246 255;
     --c-on-surface-subtle: 30 41 59;
     --c-on-surface-muted: 51 65 85;
-    --c-outline: 226 232 240;
-    --c-outline-strong: 203 213 225;
-    --c-primary-container: 230 244 243;
-    --c-on-primary-container: 10 94 93;
+    --c-outline: 219 230 247;
+    --c-outline-strong: 191 212 242;
+    --c-primary-container: 219 234 254;
+    --c-on-primary-container: 30 64 175;
     --c-success-container: 236 253 245;
     --c-on-success-container: 6 95 70;
     --c-warning-container: 255 251 235;
@@ -144,8 +144,8 @@ html.dark {
     --c-on-surface-muted: 148 163 184;
     --c-outline: 30 48 80;
     --c-outline-strong: 51 65 85;
-    --c-primary-container: 19 78 74;
-    --c-on-primary-container: 153 246 228;
+    --c-primary-container: 30 58 138;
+    --c-on-primary-container: 191 219 254;
     --c-success-container: 6 78 59;
     --c-on-success-container: 167 243 208;
     --c-warning-container: 69 26 3;
@@ -156,14 +156,14 @@ html.dark {
     --c-on-info-container: 186 230 253;
 }
 
-html.dark .text-primary { color: #2DD4BF; }
+html.dark .text-primary { color: #60A5FA; }
 html.dark #contact svg rect[fill="#F1F5F9"] { fill: #0F172A; }
 html.dark #contact svg rect[fill="#E2E8F0"] { fill: #1E293B; }
 html.dark #contact svg rect[fill="#FFFFFF"] { fill: #334155; }
 html.dark #contact svg line[stroke="#CBD5E1"] { stroke: #64748B; }
 html.dark #contact svg text[fill="#475569"] { fill: #E2E8F0; }
-html.dark #contact svg rect[fill="#CCFBF1"] { fill: #134E4A; stroke: #2DD4BF; }
-html.dark #contact svg text[fill="#0B2545"] { fill: #99F6E4; }
+html.dark #contact svg rect[fill="#DBEAFE"] { fill: #1E3A8A; stroke: #60A5FA; }
+html.dark #contact svg text[fill="#072A5E"] { fill: #BFDBFE; }
 
 .material-symbols-outlined {
     font-family: "Material Symbols Outlined";
