@@ -26,6 +26,7 @@ class ExpensePolicy
     {
         return $this->viewAny($user)
             && $expense->employee_adjustment_id === null
+            && $expense->supply_company_transaction_id === null
             && $expense->appointment_id === null;
     }
 
@@ -38,7 +39,8 @@ class ExpensePolicy
     public function restore(User $user, Expense $expense): bool
     {
         return $this->viewAny($user)
-            && $expense->employee_adjustment_id === null;
+            && $expense->employee_adjustment_id === null
+            && $expense->supply_company_transaction_id === null;
     }
 
     public function forceDelete(User $user, Expense $expense): bool

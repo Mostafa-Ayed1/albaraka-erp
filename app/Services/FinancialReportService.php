@@ -10,6 +10,7 @@ use App\Enums\PartnerKind;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PayrollStatus;
+use App\Enums\SupplyCompanyTransactionKind;
 use App\Models\Appointment;
 use App\Models\DentalLab;
 use App\Models\DentalLabTransaction;
@@ -18,6 +19,8 @@ use App\Models\EmployeePayroll;
 use App\Models\Expense;
 use App\Models\Payment;
 use App\Models\StaffEarning;
+use App\Models\SupplyCompany;
+use App\Models\SupplyCompanyTransaction;
 use App\Models\User;
 use App\Models\Workstation;
 use Carbon\Carbon;
@@ -363,6 +366,57 @@ class FinancialReportService
             })
             ->all();
 
+        // 3b. Supply Companies (period purchases & payments; payments are already counted in expenses.supplies_piasters)
+        $supplyPeriodTxs = SupplyCompanyTransaction::query()
+            ->whereBetween('occurred_at', [$fromUtc, $toUtc])
+            ->when($staffUser !== null, fn (Builder $q) => $q->where('recorded_by', $staffUser->id))
+            ->when($workstation !== null, function (Builder $q) use ($wsUserIds): void {
+                if (empty($wsUserIds)) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->whereIn('recorded_by', $wsUserIds);
+            })
+            ->get(['supply_company_id', 'kind', 'amount_piasters']);
+
+        $supplyPeriodRows = [];
+        foreach ($supplyPeriodTxs as $stx) {
+            $cid = (int) $stx->supply_company_id;
+            $sKind = $stx->kind instanceof SupplyCompanyTransactionKind
+                ? $stx->kind
+                : SupplyCompanyTransactionKind::from((string) $stx->kind);
+            $supplyPeriodRows[$cid] ??= [
+                'billed_piasters' => 0,
+                'paid_piasters' => 0,
+            ];
+            if ($sKind === SupplyCompanyTransactionKind::Charge) {
+                $supplyPeriodRows[$cid]['billed_piasters'] += (int) $stx->amount_piasters;
+            } elseif ($sKind === SupplyCompanyTransactionKind::Reversal) {
+                $supplyPeriodRows[$cid]['billed_piasters'] -= (int) $stx->amount_piasters;
+            } elseif ($sKind === SupplyCompanyTransactionKind::Payment) {
+                $supplyPeriodRows[$cid]['paid_piasters'] += (int) $stx->amount_piasters;
+            }
+        }
+
+        $supplyCompaniesList = SupplyCompany::query()
+            ->orderBy('name')
+            ->get()
+            ->map(function (SupplyCompany $company) use ($supplyPeriodRows): array {
+                $period = $supplyPeriodRows[$company->id] ?? null;
+
+                return [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                    'period_billed_piasters' => (int) ($period['billed_piasters'] ?? 0),
+                    'period_paid_piasters' => (int) ($period['paid_piasters'] ?? 0),
+                    'total_billed_piasters' => $company->total_billed_piasters,
+                    'total_paid_piasters' => $company->total_paid_piasters,
+                    'balance_piasters' => $company->balance_piasters,
+                ];
+            })
+            ->all();
+
         // 4. Doctors' Shares (Earned proportionally as payments are collected)
         $doctorBuckets = [];
         $doctorApptIds = [];
@@ -494,6 +548,9 @@ class FinancialReportService
                 'external_lab_billed_piasters' => $externalLabBilled,
                 'external_lab_paid_piasters' => $externalLabPaid,
                 'list' => $partnersList,
+            ],
+            'supply_companies' => [
+                'list' => $supplyCompaniesList,
             ],
             'doctors' => [
                 'total_doctor_share_piasters' => $totalDoctorShare,

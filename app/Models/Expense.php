@@ -18,6 +18,8 @@ class Expense extends Model
         'appointment_id',
         'employee_id',
         'employee_adjustment_id',
+        'supply_company_id',
+        'supply_company_transaction_id',
         'category',
         'title',
         'amount_piasters',
@@ -56,6 +58,16 @@ class Expense extends Model
     public function employeeAdjustment(): BelongsTo
     {
         return $this->belongsTo(EmployeeAdjustment::class);
+    }
+
+    public function supplyCompany(): BelongsTo
+    {
+        return $this->belongsTo(SupplyCompany::class);
+    }
+
+    public function supplyCompanyTransaction(): BelongsTo
+    {
+        return $this->belongsTo(SupplyCompanyTransaction::class);
     }
 
     public function recordedBy(): BelongsTo

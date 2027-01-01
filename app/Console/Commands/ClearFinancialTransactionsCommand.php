@@ -24,6 +24,7 @@ class ClearFinancialTransactionsCommand extends Command
             'payments',
             'appointment_items',
             'dental_lab_transactions',
+            'supply_company_transactions',
             'appointments',
             'expenses',
             'employee_adjustments',
@@ -48,6 +49,12 @@ class ClearFinancialTransactionsCommand extends Command
             }
 
             DB::table('dental_labs')->update([
+                'total_billed_piasters' => 0,
+                'total_paid_piasters' => 0,
+                'balance_piasters' => 0,
+            ]);
+
+            DB::table('supply_companies')->update([
                 'total_billed_piasters' => 0,
                 'total_paid_piasters' => 0,
                 'balance_piasters' => 0,

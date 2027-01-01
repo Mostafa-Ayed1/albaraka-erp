@@ -591,5 +591,41 @@
                 </table>
             </div>
         </x-filament::section>
+
+        {{-- Supply Companies --}}
+        <x-filament::section heading="شركات المستلزمات والتوريدات">
+            <div class="overflow-x-auto rounded-lg ring-1 ring-gray-200 dark:ring-gray-700">
+                <table class="brk-report-table">
+                    <thead>
+                        <tr>
+                            <th>الشركة</th>
+                            <th>فواتير الفترة</th>
+                            <th>مدفوع الفترة</th>
+                            <th>إجمالي الفواتير</th>
+                            <th>المدفوع التراكمي</th>
+                            <th>المتبقي الحالي</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($report['supply_companies']['list'] ?? [] as $company)
+                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                                <td class="font-medium">{{ $company['name'] }}</td>
+                                <td>{{ $fmt($company['period_billed_piasters']) }}</td>
+                                <td class="text-success-600">{{ $fmt($company['period_paid_piasters']) }}</td>
+                                <td>{{ $fmt($company['total_billed_piasters']) }}</td>
+                                <td>{{ $fmt($company['total_paid_piasters']) }}</td>
+                                <td class="font-bold {{ $company['balance_piasters'] > 0 ? 'text-danger-600' : 'text-success-600' }}">
+                                    {{ $fmt($company['balance_piasters']) }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="text-center text-gray-500">لا توجد شركات مستلزمات وتوريدات مسجلة.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </x-filament::section>
     </div>
 </x-filament-panels::page>

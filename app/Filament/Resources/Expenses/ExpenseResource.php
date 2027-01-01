@@ -10,7 +10,9 @@ use App\Filament\Resources\Expenses\Pages\ListExpenses;
 use App\Models\Employee;
 use App\Models\EmployeePayroll;
 use App\Models\Expense;
+use App\Models\SupplyCompany;
 use App\Services\PayrollService;
+use App\Services\SupplyCompanyService;
 use App\Support\Money;
 use BackedEnum;
 use Carbon\Carbon;
@@ -66,6 +68,7 @@ class ExpenseResource extends Resource
                                 $base = [
                                     ExpenseCategory::PettyCash->value => ExpenseCategory::PettyCash->getLabel(),
                                     ExpenseCategory::EmployeeAdvance->value => ExpenseCategory::EmployeeAdvance->getLabel(),
+                                    ExpenseCategory::Supplies->value => 'سداد شركة مستلزمات وتوريدات',
                                 ];
                                 if ($record && $record->category && ! isset($base[$record->category->value])) {
                                     $base[$record->category->value] = $record->category->getLabel();
@@ -80,6 +83,31 @@ class ExpenseResource extends Resource
                             ->required()
                             ->live()
                             ->columnSpanFull(),
+
+                        Select::make('supply_company_id')
+                            ->label('شركة المستلزمات / التوريدات')
+                            ->options(fn (): array => SupplyCompany::query()
+                                ->where('is_active', true)
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->searchable()
+                            ->preload()
+                            ->live()
+                            ->visible(fn (Get $get): bool => self::categoryValue($get) === ExpenseCategory::Supplies->value)
+                            ->required(fn (Get $get): bool => self::categoryValue($get) === ExpenseCategory::Supplies->value)
+                            ->helperText(function (Get $get): ?string {
+                                $companyId = $get('supply_company_id');
+                                if (! $companyId) {
+                                    return null;
+                                }
+                                $balance = (int) (SupplyCompany::query()->whereKey($companyId)->value('balance_piasters') ?? 0);
+                                if ($balance < 0) {
+                                    return 'رصيد دائن (مدفوع بالزيادة) لدى الشركة: ' . Money::format(abs($balance));
+                                }
+
+                                return 'المتبقي المستحق للشركة: ' . Money::format($balance);
+                            }),
 
                         Select::make('employee_id')
                             ->label('الموظف')
@@ -112,11 +140,21 @@ class ExpenseResource extends Resource
                             }),
 
                         TextInput::make('title')
-                            ->label(fn (Get $get): string => self::categoryValue($get) === ExpenseCategory::EmployeeAdvance->value ? 'سبب السلفة (اختياري)' : 'البيان / الصنف')
-                            ->placeholder(fn (Get $get): string => self::categoryValue($get) === ExpenseCategory::EmployeeAdvance->value
-                                ? 'مثال: سلفة طارئة...'
-                                : 'مستلزمات، ضيافة، أدوات نظافة، صيانة بسيطة...')
-                            ->required(fn (Get $get): bool => self::categoryValue($get) !== ExpenseCategory::EmployeeAdvance->value)
+                            ->label(fn (Get $get): string => match (self::categoryValue($get)) {
+                                ExpenseCategory::EmployeeAdvance->value => 'سبب السلفة (اختياري)',
+                                ExpenseCategory::Supplies->value => 'بيان الدفعة (اختياري)',
+                                default => 'البيان / الصنف',
+                            })
+                            ->placeholder(fn (Get $get): string => match (self::categoryValue($get)) {
+                                ExpenseCategory::EmployeeAdvance->value => 'مثال: سلفة طارئة...',
+                                ExpenseCategory::Supplies->value => 'مثال: دفعة من حساب فاتورة المستلزمات...',
+                                default => 'مستلزمات، ضيافة، أدوات نظافة، صيانة بسيطة...',
+                            })
+                            ->required(fn (Get $get): bool => ! in_array(
+                                self::categoryValue($get),
+                                [ExpenseCategory::EmployeeAdvance->value, ExpenseCategory::Supplies->value],
+                                true
+                            ))
                             ->maxLength(180),
 
                         TextInput::make('amount_piasters')
@@ -126,7 +164,17 @@ class ExpenseResource extends Resource
                             ->step('any')
                             ->suffix('ج.م')
                             ->placeholder('اكتب أو اختر...')
-                            ->datalist(fn (?Expense $record): array => Money::egpDatalistOptions(allowZero: false, extraPiasters: $record?->amount_piasters))
+                            ->datalist(function (Get $get, ?Expense $record): array {
+                                $extra = $record?->amount_piasters;
+                                if ($extra === null && self::categoryValue($get) === ExpenseCategory::Supplies->value && $get('supply_company_id')) {
+                                    $bal = (int) (SupplyCompany::query()->whereKey($get('supply_company_id'))->value('balance_piasters') ?? 0);
+                                    if ($bal > 0) {
+                                        $extra = $bal;
+                                    }
+                                }
+
+                                return Money::egpDatalistOptions(allowZero: false, extraPiasters: $extra);
+                            })
                             ->required()
                             ->formatStateUsing(fn (?int $state): ?string => $state !== null ? Money::toEgpInput($state) : null)
                             ->dehydrateStateUsing(fn (mixed $state): int => Money::toPiasters($state))
@@ -188,7 +236,7 @@ class ExpenseResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['employee', 'recordedBy']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['employee', 'supplyCompany', 'recordedBy']))
             ->columns([
                 TextColumn::make('expense_date')
                     ->label('التاريخ')
@@ -199,6 +247,10 @@ class ExpenseResource extends Resource
                     ->badge(),
                 TextColumn::make('employee.name')
                     ->label('الموظف')
+                    ->placeholder('—')
+                    ->searchable(),
+                TextColumn::make('supplyCompany.name')
+                    ->label('شركة التوريدات')
                     ->placeholder('—')
                     ->searchable(),
                 TextColumn::make('title')
@@ -233,7 +285,9 @@ class ExpenseResource extends Resource
                 self::makeCancelAction(),
                 RestoreAction::make()
                     ->label('استعادة')
-                    ->visible(fn (Expense $record): bool => $record->trashed() && $record->employee_adjustment_id === null),
+                    ->visible(fn (Expense $record): bool => $record->trashed()
+                        && $record->employee_adjustment_id === null
+                        && $record->supply_company_transaction_id === null),
             ]);
     }
 
@@ -243,13 +297,19 @@ class ExpenseResource extends Resource
             ->label('إلغاء')
             ->icon(Heroicon::OutlinedXCircle)
             ->modalHeading('تأكيد إلغاء المصروف / السلفة')
-            ->modalDescription('سيتم إلغاء هذا السجل وإرجاع أي سلفة مرتبطة إلى رصيد راتب الموظف.')
+            ->modalDescription('سيتم إلغاء هذا السجل وإرجاع أي سلفة مرتبطة لراتب الموظف أو أي دفعة مرتبطة لحساب شركة المستلزمات.')
             ->modalSubmitActionLabel('تأكيد الإلغاء')
-            ->successNotificationTitle('تم إلغاء المصروف / السلفة بنجاح')
+            ->successNotificationTitle('تم إلغاء السجل بنجاح')
             ->using(function (Expense $record, DeleteAction $action): bool {
                 try {
                     if ($record->employee_adjustment_id !== null) {
                         app(PayrollService::class)->cancelExpenseAdvance($record, auth()->user());
+
+                        return true;
+                    }
+
+                    if ($record->supply_company_transaction_id !== null) {
+                        app(SupplyCompanyService::class)->cancelExpensePayment($record, auth()->user());
 
                         return true;
                     }

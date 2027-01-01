@@ -32,12 +32,13 @@ test('expenses resource is visible to all roles and offers petty cash and employ
     expect(ExpenseResource::canViewAny())->toBeTrue()
         ->and($reception->can('create', Expense::class))->toBeTrue();
 
-    // Form only exposes PettyCash & EmployeeAdvance options for new records
+    // Form exposes PettyCash, EmployeeAdvance, and Supplies (SupplyCompany payment) options for new records
     $component = Livewire::test(CreateExpense::class);
     $categoryOptions = $component->instance()->form->getFlatFields()['category']->getOptions();
     expect(array_keys($categoryOptions))->toBe([
         ExpenseCategory::PettyCash->value,
         ExpenseCategory::EmployeeAdvance->value,
+        ExpenseCategory::Supplies->value,
     ]);
 
     // 1. Petty cash expense

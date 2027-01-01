@@ -36,6 +36,9 @@ class RolesSeeder extends Seeder
         'dental_labs.view',
         'dental_labs.manage',
         'dental_labs.pay',
+        'supply_companies.view',
+        'supply_companies.manage',
+        'supply_companies.pay',
         'appointments.manage_prosthetics',
         'expenses.manage',
         'reports.view',
@@ -53,6 +56,7 @@ class RolesSeeder extends Seeder
         'payments.create',
         'payments.refund',
         'dental_labs.pay',
+        'supply_companies.pay',
         'expenses.manage',
     ];
 
