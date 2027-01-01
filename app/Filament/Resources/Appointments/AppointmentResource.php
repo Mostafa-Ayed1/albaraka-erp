@@ -12,6 +12,7 @@ use App\Filament\Resources\Appointments\Pages\ListAppointments;
 use App\Filament\Resources\Appointments\Pages\ViewAppointment;
 use App\Filament\Resources\Appointments\RelationManagers\PaymentsRelationManager;
 use App\Models\Appointment;
+use App\Models\Specialty;
 use App\Support\Money;
 use App\Support\SlotFormatter;
 use BackedEnum;
@@ -209,7 +210,7 @@ class AppointmentResource extends Resource
         return $table
             ->poll('30s')
             ->defaultSort('id', 'desc')
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['doctor', 'items']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['doctor.specialty', 'items.service.specialty']))
             ->columns([
                 TextColumn::make('booking_code')
                     ->label('الكود')
@@ -231,6 +232,13 @@ class AppointmentResource extends Resource
                 TextColumn::make('type')
                     ->label('النوع')
                     ->badge(),
+                TextColumn::make('specialty_display')
+                    ->label('التخصص')
+                    ->badge()
+                    ->color('gray')
+                    ->getStateUsing(fn (Appointment $record): string => $record->doctor?->specialty?->name
+                        ?? $record->items->first(fn ($item): bool => $item->service?->specialty !== null)?->service?->specialty?->name
+                        ?? '—'),
                 TextColumn::make('doctor_or_items')
                     ->label('الطبيب / الخدمة')
                     ->getStateUsing(fn (Appointment $record): string => $record->doctor
@@ -285,6 +293,31 @@ class AppointmentResource extends Resource
                 SelectFilter::make('type')
                     ->label('النوع')
                     ->options(AppointmentType::class),
+                SelectFilter::make('specialty_id')
+                    ->label('التخصص')
+                    ->searchable()
+                    ->options(function (): array {
+                        $allowed = auth()->user()?->allowedSpecialtyIds();
+
+                        return Specialty::query()
+                            ->when($allowed !== null, fn (Builder $q) => $q->whereIn('id', empty($allowed) ? [0] : $allowed))
+                            ->orderBy('sort_order')
+                            ->pluck('name', 'id')
+                            ->all();
+                    })
+                    ->query(function (Builder $query, array $data): Builder {
+                        $specialtyId = $data['value'] ?? null;
+                        if (blank($specialtyId)) {
+                            return $query;
+                        }
+
+                        $id = (int) $specialtyId;
+
+                        return $query->where(function (Builder $q) use ($id): void {
+                            $q->whereHas('doctor', fn (Builder $dq) => $dq->where('specialty_id', $id))
+                                ->orWhereHas('items.service', fn (Builder $sq) => $sq->where('specialty_id', $id));
+                        });
+                    }),
                 SelectFilter::make('doctor_id')
                     ->label('الطبيب')
                     ->relationship(

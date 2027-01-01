@@ -413,6 +413,7 @@ class BookingService
                         $zeroCostReason,
                         $nurse,
                         $nurseFeePiasters,
+                        true,
                     );
                 }
 

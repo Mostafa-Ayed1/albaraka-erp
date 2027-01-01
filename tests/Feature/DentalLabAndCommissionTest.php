@@ -627,3 +627,63 @@ test('dental prosthetic booking and DoctorFeesReportPage use the specialty commi
         ->assertSee('45.00%')
         ->assertSee('2250.00');
 });
+
+test('reception user can create dental prosthetic appointment in CreateAppointment without manage_prosthetics permission', function (): void {
+    $reception = User::factory()->create();
+    $reception->assignRole('reception');
+    $this->actingAs($reception);
+
+    $specialty = Specialty::query()->create([
+        'name' => 'الأسنان وتجميل الأسنان',
+        'slug' => 'dentistry-rec-' . uniqid(),
+        'default_commission_percent' => 45,
+        'is_active' => true,
+    ]);
+    $doctor = Doctor::query()->create([
+        'specialty_id' => $specialty->id,
+        'name' => 'د. أحمد أسنان',
+        'slug' => 'doc-rec-dent-' . uniqid(),
+        'fee_piasters' => 0,
+        'is_available' => true,
+    ]);
+    $service = Service::query()->create([
+        'type' => ServiceType::Clinic,
+        'specialty_id' => $specialty->id,
+        'name' => 'طربوش زيركون',
+        'price_piasters' => 250000,
+        'is_active' => true,
+    ]);
+    $lab = DentalLab::query()->create([
+        'kind' => PartnerKind::Prosthetic,
+        'name' => 'شركة تركيبات',
+        'is_active' => true,
+    ]);
+
+    $today = Carbon::now('Africa/Cairo')->toDateString();
+
+    Livewire::test(CreateAppointment::class)
+        ->fillForm([
+            'specialty_id' => $specialty->id,
+            'has_prosthetic_lab' => true,
+            'doctor_id' => $doctor->id,
+            'appointment_date' => $today,
+            'service_lines' => [
+                ['service_id' => $service->id, 'unit_price_egp' => '2500', 'quantity' => 1],
+            ],
+            'dental_lab_id' => $lab->id,
+            'prosthetic_cost_egp' => '500',
+            'patient_name' => 'مريض تركيبة استقبال',
+            'patient_phone' => '01088776655',
+            'payment_choice' => 'full',
+            'method' => PaymentMethod::Cash->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $appt = \App\Models\Appointment::query()->where('patient_name', 'مريض تركيبة استقبال')->firstOrFail();
+    expect($appt->type)->toBe(AppointmentType::Prosthetic)
+        ->and($appt->total_piasters)->toBe(250000)
+        ->and($appt->prosthetic_cost_piasters)->toBe(50000)
+        ->and($appt->dental_lab_id)->toBe($lab->id)
+        ->and($lab->fresh()->balance_piasters)->toBe(50000);
+});

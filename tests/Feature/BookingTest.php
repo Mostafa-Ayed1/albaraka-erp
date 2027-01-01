@@ -704,3 +704,47 @@ test('daily doctors schedule appears on public booking page and is controlled fr
         ->assertOk()
         ->assertDontSee('جدول عيادات البركة اليومي');
 });
+
+test('appointments list can be filtered by specialty for doctor and service-based bookings', function (): void {
+    $specCardio = Specialty::create([
+        'name' => 'باطنة فلتر',
+        'slug' => 'spec-f1-' . uniqid(),
+        'is_active' => true,
+    ]);
+    $specEyes = Specialty::create([
+        'name' => 'رمد فلتر',
+        'slug' => 'spec-f2-' . uniqid(),
+        'is_active' => true,
+    ]);
+
+    $docCardio = Doctor::create([
+        'specialty_id' => $specCardio->id,
+        'name' => 'د. باطنة فلتر',
+        'slug' => 'doc-f1-' . uniqid(),
+        'fee_piasters' => 20000,
+        'is_available' => true,
+    ]);
+    $docEyes = Doctor::create([
+        'specialty_id' => $specEyes->id,
+        'name' => 'د. رمد فلتر',
+        'slug' => 'doc-f2-' . uniqid(),
+        'fee_piasters' => 18000,
+        'is_available' => true,
+    ]);
+
+    $date = Carbon::now('Africa/Cairo')->addDay()->toDateString();
+    $bookingService = app(\App\Services\BookingService::class);
+    $apptCardio = $bookingService->createClinic($docCardio, $date, null, 'مريض باطنة فلتر', '01011110001');
+    $apptEyes = $bookingService->createClinic($docEyes, $date, null, 'مريض رمد فلتر', '01011110002');
+
+    \Spatie\Permission\Models\Role::findOrCreate('owner');
+    $owner = \App\Models\User::factory()->create();
+    $owner->assignRole('owner');
+    $this->actingAs($owner);
+
+    \Livewire\Livewire::test(\App\Filament\Resources\Appointments\Pages\ListAppointments::class)
+        ->assertCanSeeTableRecords([$apptCardio, $apptEyes])
+        ->filterTable('specialty_id', (string) $specCardio->id)
+        ->assertCanSeeTableRecords([$apptCardio])
+        ->assertCanNotSeeTableRecords([$apptEyes]);
+});

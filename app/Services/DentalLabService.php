@@ -45,6 +45,7 @@ class DentalLabService
         ?string $zeroCostReason = null,
         ?Employee $nurse = null,
         int $nurseFeePiasters = 0,
+        bool $allowBookingCreation = false,
     ): Appointment {
         $appointment->loadMissing('doctor.specialty');
         $procedurePercent = $appointment->doctor?->effectiveCommissionPercent()
@@ -67,6 +68,7 @@ class DentalLabService
             zeroCostReason: $zeroCostReason,
             nurse: $nurse,
             nurseFeePiasters: $nurseFeePiasters,
+            allowBookingCreation: $allowBookingCreation,
         );
     }
 
@@ -128,8 +130,12 @@ class DentalLabService
         ?string $zeroCostReason = null,
         ?Employee $nurse = null,
         int $nurseFeePiasters = 0,
+        bool $allowBookingCreation = false,
     ): Appointment {
-        if (! $by->can('appointments.manage_prosthetics')) {
+        $hasPermission = $by->can('appointments.manage_prosthetics')
+            || ($allowBookingCreation && $by->can('appointments.create'));
+
+        if (! $hasPermission) {
             throw new AuthorizationException('ليس لديك صلاحية تعديل حساب التركيبات والمعامل.');
         }
 
