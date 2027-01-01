@@ -59,7 +59,8 @@ test('external payments page is accessible by all roles and records lab and pros
         ->assertSee('2026-12-08')
         ->assertSee('mohmed');
 
-    expect($externalLab->fresh()->total_paid_piasters)->toBe(41000);
+    expect($externalLab->fresh()->total_paid_piasters)->toBe(41000)
+        ->and($externalLab->fresh()->balance_piasters)->toBe(0);
 
     // Owner can also access and pay a prosthetic company
     $this->actingAs($owner);

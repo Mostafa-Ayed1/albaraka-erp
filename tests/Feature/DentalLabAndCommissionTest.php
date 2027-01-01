@@ -260,12 +260,12 @@ test('external lab deducts external cost first, splits remaining 25/75, and accu
 
     $externalLab->refresh();
     expect($externalLab->total_billed_piasters)->toBe(60000)
-        ->and($externalLab->balance_piasters)->toBe(60000);
+        ->and($externalLab->balance_piasters)->toBe(0);
 
     app(DentalLabService::class)->recordLabPayment($externalLab, 40000, PaymentMethod::Cash, null, 'دفعة', $owner);
     $externalLab->refresh();
     expect($externalLab->total_paid_piasters)->toBe(40000)
-        ->and($externalLab->balance_piasters)->toBe(20000);
+        ->and($externalLab->balance_piasters)->toBe(0);
 });
 
 test('consultation split is calculated separately with its own percentage before prosthetic or lab split', function (): void {

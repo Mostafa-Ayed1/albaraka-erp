@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\DentalLabTransactionKind;
 use App\Enums\ExpenseCategory;
 use App\Enums\ItemType;
+use App\Enums\PartnerKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Models\Appointment;
@@ -535,7 +536,7 @@ class DentalLabService
 
             $this->recalculateLabTotals($locked);
 
-            if (! $allowAdvance && $amountPiasters > $locked->balance_piasters) {
+            if (! $allowAdvance && $locked->kind !== PartnerKind::ExternalLab && $amountPiasters > $locked->balance_piasters) {
                 throw ValidationException::withMessages([
                     'amount' => 'المبلغ أكبر من الرصيد المتبقي.',
                 ]);
@@ -759,7 +760,9 @@ class DentalLabService
             ->sum('amount_piasters');
 
         $totalBilled = max(0, $charges - $reversals);
-        $balance = $totalBilled - $payments;
+        $balance = $lab->kind === PartnerKind::ExternalLab
+            ? 0
+            : ($totalBilled - $payments);
 
         $lab->forceFill([
             'total_billed_piasters' => $totalBilled,
